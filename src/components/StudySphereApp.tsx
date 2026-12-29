@@ -12,7 +12,7 @@ import type {
   Subject,
   UserState,
 } from '@/lib/types';
-import { ADMIN_EMAIL, BOARDS, CLASSES, EXAMS, daysUntil, downloadTextFile, getLevelInfo } from '@/lib/utils';
+import { BOARDS, CLASSES, EXAMS, daysUntil, downloadTextFile, getLevelInfo } from '@/lib/utils';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bell,
@@ -24,10 +24,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Eye,
+  EyeOff,
   HelpCircle,
   Home,
   Layers,
   Lock,
+  LogOut,
   Moon,
   RotateCcw,
   Search,
@@ -87,10 +90,16 @@ export default function StudySphereApp() {
   // Toasts
   const [toasts, setToasts] = useState<{ id: number; msg: string }[]>([]);
 
-  // Auth inputs
+  // Auth inputs & verified Supabase session
+  const [sessionEmail, setSessionEmail] = useState('');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [authNick, setAuthNick] = useState('Aarav');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authMsg, setAuthMsg] = useState('');
   const [bugText, setBugText] = useState('');
 
   // Leaderboard (live from Supabase or sample fallback)
@@ -155,8 +164,11 @@ export default function StudySphereApp() {
     (async () => {
       const { data: sessionData } = await sb.auth.getSession();
       const email = sessionData.session?.user?.email || '';
-      if (email && !cancelled) {
-        setUser((u) => ({ ...u, email }));
+      if (!cancelled) {
+        setSessionEmail(email);
+        if (email) {
+          setUser((u) => ({ ...u, email }));
+        }
       }
       const { data: lb } = await sb.from('public_leaderboard').select('*').limit(5);
       if (!cancelled && lb && lb.length > 0) {
@@ -169,8 +181,16 @@ export default function StudySphereApp() {
         );
       }
     })();
+
+    const { data: authListener } = sb.auth.onAuthStateChange((_event, session) => {
+      const email = session?.user?.email || '';
+      setSessionEmail(email);
+      setUser((u) => ({ ...u, email }));
+    });
+
     return () => {
       cancelled = true;
+      authListener.subscription.unsubscribe();
     };
   }, []);
 
@@ -348,47 +368,131 @@ export default function StudySphereApp() {
   };
 
   const handleGoogleSignIn = async () => {
+    setAuthError('');
+    setAuthMsg('');
     const sb = getSupabaseClient();
     if (!sb) {
-      toast('Demo mode: Add Supabase keys in Vercel for live Google Login');
+      setAuthError('Google Sign-In requires live cloud setup.');
       return;
     }
+    setAuthBusy(true);
     const { error } = await sb.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: window.location.origin },
     });
-    if (error) toast(error.message);
+    setAuthBusy(false);
+    if (error) {
+      setAuthError(
+        error.message.toLowerCase().includes('provider')
+          ? 'Google Sign-In is not enabled yet. Please use Email & Password.'
+          : error.message,
+      );
+    }
   };
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
+    setAuthError('');
+    setAuthMsg('');
+    const email = authEmail.trim();
+    const nick = authNick.trim() || 'Student';
     const sb = getSupabaseClient();
-    if (sb && authEmail && authPassword.length >= 6) {
-      const { error } = await sb.auth.signInWithPassword({
-        email: authEmail.trim(),
+
+    if (!sb) {
+      // Demo mode (no Supabase keys configured)
+      setUser((u) => ({ ...u, nickname: nick, email }));
+      toast(`Profile updated: ${nick}`);
+      setModal('none');
+      return;
+    }
+
+    if (!email) {
+      setAuthError('Please enter your email address.');
+      return;
+    }
+    if (authPassword.length < 6) {
+      setAuthError('Password must be at least 6 characters.');
+      return;
+    }
+
+    setAuthBusy(true);
+    if (authMode === 'signin') {
+      const { data: signInData, error } = await sb.auth.signInWithPassword({
+        email,
         password: authPassword,
       });
+      setAuthBusy(false);
       if (error) {
-        const { error: signUpErr } = await sb.auth.signUp({
-          email: authEmail.trim(),
-          password: authPassword,
-        });
-        if (signUpErr) {
-          toast(signUpErr.message);
-          return;
-        }
-        toast('Account created! Check email to verify.');
-      } else {
-        toast('Signed in live via Supabase!');
+        setAuthError(error.message);
+        return;
       }
-    } else {
-      toast(`Profile updated: ${authNick || 'Student'}`);
+      const verifiedEmail = signInData.user?.email || email;
+      setSessionEmail(verifiedEmail);
+      setUser((u) => ({ ...u, email: verifiedEmail, nickname: nick || u.nickname }));
+      setAuthPassword('');
+      toast('Signed in successfully!');
+      setModal('none');
+      return;
     }
-    setUser((u) => ({
-      ...u,
-      nickname: authNick.trim() || 'Student',
-      email: authEmail.trim(),
-    }));
+
+    // Explicit Sign Up mode
+    const { data: signUpData, error } = await sb.auth.signUp({
+      email,
+      password: authPassword,
+      options: {
+        data: { nickname: nick },
+      },
+    });
+    setAuthBusy(false);
+    if (error) {
+      setAuthError(error.message);
+      return;
+    }
+    if (signUpData.session?.user?.email) {
+      setSessionEmail(signUpData.session.user.email);
+      setUser((u) => ({ ...u, email: signUpData.session?.user?.email || email, nickname: nick }));
+      setAuthPassword('');
+      toast('Account created & signed in!');
+      setModal('none');
+    } else {
+      setAuthPassword('');
+      setAuthMsg('Account created! Please check your email inbox to confirm, then sign in.');
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    setAuthError('');
+    setAuthMsg('');
+    const sb = getSupabaseClient();
+    const email = authEmail.trim();
+    if (!sb) return;
+    if (!email) {
+      setAuthError('Enter your email address first, then click Forgot Password.');
+      return;
+    }
+    setAuthBusy(true);
+    const { error } = await sb.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin,
+    });
+    setAuthBusy(false);
+    if (error) {
+      setAuthError(error.message);
+      return;
+    }
+    setAuthMsg('Password reset link sent! Check your email inbox.');
+  };
+
+  const handleSignOut = async () => {
+    setAuthError('');
+    setAuthMsg('');
+    const sb = getSupabaseClient();
+    if (sb) {
+      await sb.auth.signOut();
+    }
+    setSessionEmail('');
+    setUser((u) => ({ ...u, email: '' }));
+    setAuthPassword('');
+    toast('Signed out');
     setModal('none');
   };
 
@@ -1636,8 +1740,15 @@ export default function StudySphereApp() {
           <AdminPanel
             data={data}
             isLiveSupabase={isSupabaseConfigured}
-            userEmail={user.email}
+            userEmail={isSupabaseConfigured ? sessionEmail : user.email}
             onBack={() => setShowAdmin(false)}
+            onOpenAuth={() => {
+              setShowAdmin(false);
+              setAuthError('');
+              setAuthMsg('');
+              setAuthMode('signin');
+              setModal('auth');
+            }}
             onAddSubject={(s: Subject) => {
               setData((d) => ({ ...d, subjects: [...d.subjects, s] }));
               toast(`Added subject: ${s.name}`);
@@ -1953,9 +2064,11 @@ export default function StudySphereApp() {
               )}
 
               {modal === 'auth' && (
-                <form onSubmit={handleEmailAuth} className="space-y-3">
+                <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-bold text-[17px]">Student & Admin Login</h3>
+                    <h3 className="font-bold text-[17px]">
+                      {sessionEmail ? 'Account' : authMode === 'signin' ? 'Sign In' : 'Create Account'}
+                    </h3>
                     <button
                       type="button"
                       onClick={() => setModal('none')}
@@ -1964,44 +2077,176 @@ export default function StudySphereApp() {
                       <X className="w-4 h-4" />
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleGoogleSignIn}
-                    className="glass-btn w-full rounded-full py-2.5 text-[13px] font-bold"
-                  >
-                    Continue with Google
-                  </button>
-                  <div className="text-center text-[11px]" style={{ color: 'var(--text-dim)' }}>
-                    — or Email & Nickname —
-                  </div>
-                  <input
-                    required
-                    value={authNick}
-                    onChange={(e) => setAuthNick(e.target.value)}
-                    placeholder="Nickname (shown publicly)"
-                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[13px]"
-                  />
-                  <input
-                    type="email"
-                    value={authEmail}
-                    onChange={(e) => setAuthEmail(e.target.value)}
-                    placeholder={`Email (Admin: ${ADMIN_EMAIL})`}
-                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[13px]"
-                  />
-                  <input
-                    type="password"
-                    value={authPassword}
-                    onChange={(e) => setAuthPassword(e.target.value)}
-                    placeholder="Password (live Supabase mode, 6+ chars)"
-                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[13px]"
-                  />
-                  <button
-                    type="submit"
-                    className="primary-btn w-full rounded-full py-2.5 text-[13px] font-bold"
-                  >
-                    {isSupabaseConfigured ? 'Sign In / Sign Up' : 'Save Demo Profile'}
-                  </button>
-                </form>
+
+                  {sessionEmail ? (
+                    <div className="space-y-3 pt-1">
+                      <div
+                        className="rounded-2xl p-3.5 text-[13px]"
+                        style={{ background: 'var(--glass-soft)', border: '1px solid var(--glass-border)' }}
+                      >
+                        <div
+                          className="text-[11px] font-bold uppercase mb-1"
+                          style={{ color: 'var(--text-dim)' }}
+                        >
+                          Signed in as
+                        </div>
+                        <div className="font-bold break-all">{sessionEmail}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleSignOut}
+                        className="glass-btn w-full rounded-full py-2.5 text-[13px] font-bold flex items-center justify-center gap-2"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        Sign Out
+                      </button>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleEmailAuth} className="space-y-3">
+                      {isSupabaseConfigured && (
+                        <div
+                          className="grid grid-cols-2 p-1 rounded-full gap-1"
+                          style={{ background: 'var(--glass-soft)', border: '1px solid var(--glass-border)' }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAuthMode('signin');
+                              setAuthError('');
+                              setAuthMsg('');
+                            }}
+                            className="rounded-full py-1.5 text-[12.5px] font-bold transition-colors"
+                            style={
+                              authMode === 'signin'
+                                ? {
+                                    background: 'var(--pill-active)',
+                                    border: '1px solid var(--pill-active-border)',
+                                  }
+                                : { color: 'var(--text-sub)' }
+                            }
+                          >
+                            Sign In
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAuthMode('signup');
+                              setAuthError('');
+                              setAuthMsg('');
+                            }}
+                            className="rounded-full py-1.5 text-[12.5px] font-bold transition-colors"
+                            style={
+                              authMode === 'signup'
+                                ? {
+                                    background: 'var(--pill-active)',
+                                    border: '1px solid var(--pill-active-border)',
+                                  }
+                                : { color: 'var(--text-sub)' }
+                            }
+                          >
+                            Sign Up
+                          </button>
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={authBusy}
+                        onClick={handleGoogleSignIn}
+                        className="glass-btn w-full rounded-full py-2.5 text-[13px] font-bold disabled:opacity-60"
+                      >
+                        Continue with Google
+                      </button>
+
+                      <div className="text-center text-[11px]" style={{ color: 'var(--text-dim)' }}>
+                        — or continue with email —
+                      </div>
+
+                      {(!isSupabaseConfigured || authMode === 'signup') && (
+                        <input
+                          required
+                          value={authNick}
+                          onChange={(e) => setAuthNick(e.target.value)}
+                          placeholder="Nickname (shown publicly)"
+                          className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[13px]"
+                        />
+                      )}
+
+                      <input
+                        required={isSupabaseConfigured}
+                        type="email"
+                        autoComplete="email"
+                        value={authEmail}
+                        onChange={(e) => setAuthEmail(e.target.value)}
+                        placeholder="Email address"
+                        className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[13px]"
+                      />
+
+                      <div className="relative">
+                        <input
+                          required={isSupabaseConfigured}
+                          type={showPassword ? 'text' : 'password'}
+                          autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'}
+                          value={authPassword}
+                          onChange={(e) => setAuthPassword(e.target.value)}
+                          placeholder="Password (min 6 characters)"
+                          className="glass-input w-full rounded-xl pl-3.5 pr-10 py-2.5 text-[13px]"
+                        />
+                        <button
+                          type="button"
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          onClick={() => setShowPassword((v) => !v)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full opacity-70 hover:opacity-100"
+                        >
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+
+                      {authError && (
+                        <div
+                          className="rounded-xl px-3 py-2 text-[12px] font-medium"
+                          style={{ background: 'rgba(239,68,68,0.12)', color: '#dc2626' }}
+                        >
+                          {authError}
+                        </div>
+                      )}
+                      {authMsg && (
+                        <div
+                          className="rounded-xl px-3 py-2 text-[12px] font-medium"
+                          style={{ background: 'rgba(16,185,129,0.14)', color: '#059669' }}
+                        >
+                          {authMsg}
+                        </div>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={authBusy}
+                        className="primary-btn w-full rounded-full py-2.5 text-[13px] font-bold disabled:opacity-60"
+                      >
+                        {authBusy
+                          ? 'Please wait...'
+                          : !isSupabaseConfigured
+                            ? 'Save Demo Profile'
+                            : authMode === 'signin'
+                              ? 'Sign In'
+                              : 'Create Account'}
+                      </button>
+
+                      {isSupabaseConfigured && authMode === 'signin' && (
+                        <button
+                          type="button"
+                          disabled={authBusy}
+                          onClick={handleForgotPassword}
+                          className="w-full text-center text-[12px] font-semibold opacity-80 hover:opacity-100 pt-0.5"
+                          style={{ color: 'var(--accent-2)' }}
+                        >
+                          Forgot Password?
+                        </button>
+                      )}
+                    </form>
+                  )}
+                </div>
               )}
 
               {modal === 'bug' && (
@@ -2059,7 +2304,8 @@ export default function StudySphereApp() {
                       <b>No unmoderated chat:</b> Safe for Class 9–12 students.
                     </li>
                     <li>
-                      <b>Server-locked Admin:</b> Only {ADMIN_EMAIL} can modify content in live Supabase RLS.
+                      <b>Server-locked Admin:</b> Only the authorized administrator can modify content via
+                      server-side security (RLS).
                     </li>
                     <li>
                       <b>1-Click Delete:</b> Remove all your data anytime from Profile.

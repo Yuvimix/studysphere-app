@@ -38,6 +38,7 @@ interface AdminPanelProps {
   onUpdateCountdown: (item: ExamCountdown) => void;
   onResolveBug: (id: string) => void;
   onExportBackup: () => void;
+  onOpenAuth: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -54,6 +55,7 @@ export default function AdminPanel({
   onUpdateCountdown,
   onResolveBug,
   onExportBackup,
+  onOpenAuth,
   onToast,
 }: AdminPanelProps) {
   const [board, setBoard] = useState<string>(BOARDS[0]);
@@ -257,26 +259,41 @@ export default function AdminPanel({
             <div className="font-bold text-[15px] truncate">StudySphere Zero-Code Admin</div>
             <div className="text-[11px] truncate" style={{ color: 'var(--accent-2)' }}>
               {isLiveSupabase
-                ? `Locked by RLS to ${ADMIN_EMAIL}`
+                ? 'Protected by server-side access control (RLS)'
                 : 'Demo Mode · Connect Supabase keys in Vercel for live cloud lock'}
             </div>
           </div>
         </div>
-        <button
-          onClick={onExportBackup}
-          className="glass-btn rounded-full px-3 py-1.5 text-[11.5px] font-bold flex items-center gap-1.5 shrink-0"
-        >
-          <Download className="w-3.5 h-3.5" />
-          Backup JSON
-        </button>
+        {isAuthorized && (
+          <button
+            onClick={onExportBackup}
+            className="glass-btn rounded-full px-3 py-1.5 text-[11.5px] font-bold flex items-center gap-1.5 shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Backup JSON
+          </button>
+        )}
       </div>
 
       {!isAuthorized ? (
-        <div className="glass rounded-[24px] p-8 max-w-md mx-auto mt-12 text-center space-y-3">
+        <div className="glass rounded-[24px] p-8 max-w-md mx-auto mt-12 text-center space-y-4">
           <div className="text-3xl">🔒</div>
           <div className="font-bold text-[17px]">Admin Access Restricted</div>
-          <div className="text-[13px]" style={{ color: 'var(--text-sub)' }}>
-            Please sign in with <b>{ADMIN_EMAIL}</b> to manage study material, MCQs, and notifications.
+          <div className="text-[13px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
+            {userEmail
+              ? 'This account does not have admin permission. Sign in with the authorized admin account to manage study material, MCQs, and notifications.'
+              : 'Please sign in with the authorized admin account to manage study material, MCQs, and notifications.'}
+          </div>
+          <div className="flex items-center justify-center gap-2.5 pt-1">
+            <button onClick={onBack} className="glass-btn rounded-full px-4 py-2 text-[12.5px] font-bold">
+              Go Back
+            </button>
+            <button
+              onClick={onOpenAuth}
+              className="primary-btn rounded-full px-5 py-2 text-[12.5px] font-bold"
+            >
+              Sign In
+            </button>
           </div>
         </div>
       ) : (
