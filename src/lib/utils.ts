@@ -119,7 +119,7 @@ export function parseBulkMcqs(rawText: string, defaults: BulkMcqDefaults): McqIt
 
     let correctIndex = 0;
     const cUp = rawCorrect.toUpperCase();
-    if (cUp === 'A' || cUp === '0' || (cUp === '1' && cols[5] === '0')) correctIndex = 0;
+    if (cUp === 'A' || cUp === '0') correctIndex = 0;
     else if (cUp === 'B' || cUp === '1') correctIndex = 1;
     else if (cUp === 'C' || cUp === '2') correctIndex = 2;
     else if (cUp === 'D' || cUp === '3') correctIndex = 3;

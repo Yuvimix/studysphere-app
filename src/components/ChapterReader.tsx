@@ -32,7 +32,13 @@ interface ChapterReaderProps {
   onMarkNote: () => void;
   onMarkVideo: () => void;
   onMarkAudio: () => void;
+  onStartActivity?: (kind: 'note' | 'video' | 'audio') => void;
   onAnswerMcq: (mcq: McqItem, isRight: boolean) => void;
+  onSubmitMcq?: (
+    mcq: McqItem,
+    selectedIndex: number,
+  ) => Promise<{ isCorrect: boolean; correctIndex: number; explanation: string } | null>;
+  onReportQuestion?: (mcq: McqItem) => void;
   onToast: (msg: string) => void;
 }
 
@@ -58,7 +64,10 @@ export default function ChapterReader({
   onMarkNote,
   onMarkVideo,
   onMarkAudio,
+  onStartActivity,
   onAnswerMcq,
+  onSubmitMcq,
+  onReportQuestion,
   onToast,
 }: ChapterReaderProps) {
   const [tabIdx, setTabIdx] = useState(0);
@@ -67,6 +76,10 @@ export default function ChapterReader({
   const [speed, setSpeed] = useState(1);
   const [progress, setProgress] = useState(24);
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [gradedMap, setGradedMap] = useState<
+    Record<string, { isCorrect: boolean; correctIndex: number; explanation: string }>
+  >({});
+  const [gradingId, setGradingId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const dragStart = useRef<{ x: number; y: number } | null>(null);
   const edgeStart = useRef<number | null>(null);
@@ -76,6 +89,13 @@ export default function ChapterReader({
     setDir(clamped >= tabIdx ? 1 : -1);
     setTabIdx(clamped);
   };
+
+  useEffect(() => {
+    const activeTabId = TABS[tabIdx]?.id;
+    if (activeTabId === 'notes') onStartActivity?.('note');
+    else if (activeTabId === 'video') onStartActivity?.('video');
+    else if (activeTabId === 'audio') onStartActivity?.('audio');
+  }, [tabIdx, onStartActivity]);
 
   // Simulated audio progress when no real MP3 URL is attached yet
   useEffect(() => {
@@ -465,6 +485,10 @@ export default function ChapterReader({
                     mcqs.map((m, i) => {
                       const picked = answers[m.id];
                       const answered = picked !== undefined;
+                      const graded = gradedMap[m.id];
+                      const resolvedCorrectIdx = graded ? graded.correctIndex : m.correctIndex;
+                      const resolvedExplanation = graded ? graded.explanation : m.explanation;
+                      const isRight = graded ? graded.isCorrect : picked === m.correctIndex;
                       return (
                         <div key={m.id} className="glass rounded-[22px] p-4 space-y-2.5">
                           <div className="font-bold text-[13.5px]">
@@ -474,7 +498,7 @@ export default function ChapterReader({
                             {m.options.map((opt, oi) => {
                               let style: React.CSSProperties = {};
                               if (answered) {
-                                if (oi === m.correctIndex) {
+                                if (oi === resolvedCorrectIdx) {
                                   style = {
                                     background: 'rgba(16,185,129,0.22)',
                                     borderColor: 'rgba(16,185,129,0.58)',
@@ -489,12 +513,22 @@ export default function ChapterReader({
                               return (
                                 <button
                                   key={oi}
-                                  onClick={() => {
-                                    if (answered) return;
+                                  disabled={gradingId === m.id}
+                                  onClick={async () => {
+                                    if (answered || gradingId === m.id) return;
+                                    if (m.serverGraded && onSubmitMcq) {
+                                      setGradingId(m.id);
+                                      const res = await onSubmitMcq(m, oi);
+                                      setGradingId(null);
+                                      if (!res) return;
+                                      setGradedMap((prev) => ({ ...prev, [m.id]: res }));
+                                      setAnswers((prev) => ({ ...prev, [m.id]: oi }));
+                                      return;
+                                    }
                                     setAnswers((prev) => ({ ...prev, [m.id]: oi }));
                                     onAnswerMcq(m, oi === m.correctIndex);
                                   }}
-                                  className="glass-btn rounded-xl px-3 py-2 text-left text-[12.5px] font-medium"
+                                  className="glass-btn rounded-xl px-3 py-2 text-left text-[12.5px] font-medium disabled:opacity-60"
                                   style={style}
                                 >
                                   {String.fromCharCode(65 + oi)}. {opt}
@@ -503,9 +537,22 @@ export default function ChapterReader({
                             })}
                           </div>
                           {answered && (
-                            <div className="text-[12px] pt-1" style={{ color: 'var(--text-sub)' }}>
-                              {picked === m.correctIndex ? '✅ ' : '❌ Added to Mistake Book · '}
-                              {m.explanation}
+                            <div
+                              className="flex flex-wrap items-center justify-between gap-2 text-[12px] pt-1"
+                              style={{ color: 'var(--text-sub)' }}
+                            >
+                              <span>
+                                {isRight ? '✅ ' : '❌ Added to Mistake Book · '}
+                                {resolvedExplanation}
+                              </span>
+                              {onReportQuestion && (
+                                <button
+                                  onClick={() => onReportQuestion(m)}
+                                  className="text-[11px] font-semibold underline opacity-75 hover:opacity-100"
+                                >
+                                  Report question
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>

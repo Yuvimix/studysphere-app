@@ -1,8 +1,32 @@
 'use client';
 
+import {
+  awardFlashcardXpRemote,
+  checkServerIsAdmin,
+  completeChapterActivityRemote,
+  completePomodoroRemote,
+  deleteMcqRemote,
+  deleteMyAccountRemote,
+  fetchAdminStatsRemote,
+  fetchAndEnsureRemoteProfile,
+  fetchRemoteContent,
+  fetchRemoteLeaderboard,
+  insertBugReportRemote,
+  insertMcqsRemote,
+  insertNotificationRemote,
+  resolveBugRemote,
+  resolveSuspiciousFlagRemote,
+  startActivityRemote,
+  submitMcqRemote,
+  syncProfilePrefs,
+  updateCountdownRemote,
+  upsertChapterRemote,
+  upsertSubjectRemote,
+} from '@/lib/cloud';
 import { DEFAULT_DATA, DEFAULT_USER } from '@/lib/seed';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
 import type {
+  AdminStats,
   AppData,
   Chapter,
   ExamCountdown,
@@ -12,7 +36,7 @@ import type {
   Subject,
   UserState,
 } from '@/lib/types';
-import { BOARDS, CLASSES, EXAMS, daysUntil, downloadTextFile, getLevelInfo } from '@/lib/utils';
+import { ADMIN_EMAIL, BOARDS, CLASSES, EXAMS, daysUntil, downloadTextFile, getLevelInfo } from '@/lib/utils';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bell,
@@ -44,8 +68,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AdminPanel from './AdminPanel';
 import ChapterReader from './ChapterReader';
 
-const USER_KEY = 'studysphere_user_v1';
+const USER_KEY_PREFIX = 'studysphere_user_v2_';
 const DATA_KEY = 'studysphere_data_v1';
+const getUserKey = (uid?: string | null) => `${USER_KEY_PREFIX}${uid || 'guest'}`;
 
 const NAV_ITEMS: { id: MainTab; en: string; hi: string; icon: typeof Home }[] = [
   { id: 'home', en: 'Home', hi: 'होम', icon: Home },
@@ -65,7 +90,9 @@ export default function StudySphereApp() {
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
   const [showAdmin, setShowAdmin] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
-  const [modal, setModal] = useState<'none' | 'track' | 'auth' | 'bug' | 'privacy' | 'flash'>('none');
+  const [modal, setModal] = useState<
+    'none' | 'track' | 'auth' | 'bug' | 'privacy' | 'flash' | 'recovery' | 'deleteConfirm'
+  >('none');
 
   // Study Hub filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -77,6 +104,12 @@ export default function StudySphereApp() {
   const [quizPicked, setQuizPicked] = useState<number | null>(null);
   const [quizScore, setQuizScore] = useState(0);
   const [quizDone, setQuizDone] = useState(false);
+  const [quizGrading, setQuizGrading] = useState(false);
+  const [quizGraded, setQuizGraded] = useState<{
+    isCorrect: boolean;
+    correctIndex: number;
+    explanation: string;
+  } | null>(null);
 
   // Flashcards state
   const [flashIdx, setFlashIdx] = useState(0);
@@ -91,19 +124,31 @@ export default function StudySphereApp() {
   const [toasts, setToasts] = useState<{ id: number; msg: string }[]>([]);
 
   // Auth inputs & verified Supabase session
+  const [sessionUserId, setSessionUserId] = useState<string | null>(null);
   const [sessionEmail, setSessionEmail] = useState('');
+  const [isAdminVerified, setIsAdminVerified] = useState(false);
+  const [adminStats, setAdminStats] = useState<AdminStats | null>(null);
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
-  const [authNick, setAuthNick] = useState('Aarav');
+  const [authNick, setAuthNick] = useState('Student');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
+  const [recoveryPassword, setRecoveryPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authMsg, setAuthMsg] = useState('');
   const [bugText, setBugText] = useState('');
+  const [reportTargetMcq, setReportTargetMcq] = useState<McqItem | null>(null);
 
   // Leaderboard (live from Supabase or sample fallback)
   const [remoteBoard, setRemoteBoard] = useState<LeaderboardEntry[] | null>(null);
+
+  // Only show Admin Panel button to verified Admin (or in Demo mode without Supabase keys)
+  const canSeeAdmin =
+    !isSupabaseConfigured ||
+    Boolean(isAdminVerified) ||
+    (Boolean(sessionEmail) && sessionEmail.toLowerCase() === ADMIN_EMAIL);
 
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
 
@@ -115,16 +160,31 @@ export default function StudySphereApp() {
     }, 2600);
   }, []);
 
-  // Load saved state + register PWA service worker
-  useEffect(() => {
+  const loadLocalUser = useCallback((uid?: string | null) => {
     try {
-      const savedU = localStorage.getItem(USER_KEY);
+      const savedU = localStorage.getItem(getUserKey(uid));
       if (savedU) {
         const parsed = JSON.parse(savedU) as Partial<UserState>;
-        setUser((prev) => ({ ...prev, ...parsed }));
+        setUser({ ...DEFAULT_USER, ...parsed });
         if (parsed.nickname) setAuthNick(parsed.nickname);
         if (parsed.email) setAuthEmail(parsed.email);
+        return;
       }
+    } catch {
+      // Ignore storage errors
+    }
+    setUser(DEFAULT_USER);
+  }, []);
+
+  const refreshAdminStats = useCallback(async () => {
+    const stats = await fetchAdminStatsRemote();
+    setAdminStats(stats);
+  }, []);
+
+  // Load saved state + register PWA service worker
+  useEffect(() => {
+    loadLocalUser(null);
+    try {
       const savedD = localStorage.getItem(DATA_KEY);
       if (savedD) {
         const parsedD = JSON.parse(savedD) as Partial<AppData>;
@@ -138,61 +198,118 @@ export default function StudySphereApp() {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
-  }, []);
+  }, [loadLocalUser]);
 
   // Apply Light/Dark theme attribute
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', user.theme);
   }, [user.theme]);
 
-  // Persist local state
+  // Persist local state isolated per signed-in account
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(USER_KEY, JSON.stringify(user));
+      localStorage.setItem(getUserKey(sessionUserId), JSON.stringify(user));
       localStorage.setItem(DATA_KEY, JSON.stringify(data));
     } catch {
       // Ignore quota errors
     }
-  }, [user, data, hydrated]);
+  }, [user, data, hydrated, sessionUserId]);
 
-  // Optional live Supabase sync
+  // Full live Supabase session + content + profile + leaderboard sync
   useEffect(() => {
     const sb = getSupabaseClient();
     if (!sb) return;
     let cancelled = false;
-    (async () => {
-      const { data: sessionData } = await sb.auth.getSession();
-      const email = sessionData.session?.user?.email || '';
-      if (!cancelled) {
-        setSessionEmail(email);
-        if (email) {
+
+    const hydrateForSession = async (
+      session: {
+        user: { id: string; email?: string; user_metadata?: Record<string, unknown> };
+      } | null,
+    ) => {
+      const uid = session?.user?.id || null;
+      const email = session?.user?.email || '';
+      const metaName = String(
+        session?.user?.user_metadata?.full_name ||
+          session?.user?.user_metadata?.name ||
+          session?.user?.user_metadata?.nickname ||
+          '',
+      ).trim();
+
+      if (cancelled) return;
+      setSessionUserId(uid);
+      setSessionEmail(email);
+
+      let adminFlag = false;
+      if (uid) {
+        loadLocalUser(uid);
+        const serverAdmin = await checkServerIsAdmin();
+        adminFlag = serverAdmin !== null ? serverAdmin : email.toLowerCase() === ADMIN_EMAIL;
+      }
+      if (cancelled) return;
+      setIsAdminVerified(adminFlag);
+
+      if (uid) {
+        const fallbackNick = metaName.split(/\s+/)[0] || email.split('@')[0] || 'Student';
+        const remoteProf = await fetchAndEnsureRemoteProfile(uid, fallbackNick);
+        if (!cancelled && remoteProf) {
+          setUser((u) => ({
+            ...u,
+            ...remoteProf,
+            email,
+            nickname: remoteProf.nickname || fallbackNick,
+          }));
+          if (remoteProf.nickname) setAuthNick(remoteProf.nickname);
+        } else if (!cancelled) {
           setUser((u) => ({ ...u, email }));
         }
+      } else {
+        setAdminStats(null);
       }
-      const { data: lb } = await sb.from('public_leaderboard').select('*').limit(5);
-      if (!cancelled && lb && lb.length > 0) {
-        setRemoteBoard(
-          lb.map((r) => ({
-            nickname: r.nickname,
-            cls: `${r.selected_class} · ${r.selected_board}`,
-            xp: r.xp,
-          })),
-        );
-      }
-    })();
 
-    const { data: authListener } = sb.auth.onAuthStateChange((_event, session) => {
-      const email = session?.user?.email || '';
-      setSessionEmail(email);
-      setUser((u) => ({ ...u, email }));
+      const [remoteContent, lb] = await Promise.all([
+        fetchRemoteContent(adminFlag),
+        fetchRemoteLeaderboard(),
+      ]);
+      if (cancelled) return;
+      if (remoteContent) {
+        setData((prev) => ({
+          ...prev,
+          ...(remoteContent.subjects ? { subjects: remoteContent.subjects } : {}),
+          ...(remoteContent.chapters ? { chapters: remoteContent.chapters } : {}),
+          ...(remoteContent.mcqs ? { mcqs: remoteContent.mcqs } : {}),
+          ...(remoteContent.flashcards ? { flashcards: remoteContent.flashcards } : {}),
+          ...(remoteContent.notifications ? { notifications: remoteContent.notifications } : {}),
+          ...(remoteContent.countdowns ? { countdowns: remoteContent.countdowns } : {}),
+          ...(remoteContent.bugs ? { bugs: remoteContent.bugs } : {}),
+        }));
+      }
+      if (lb) setRemoteBoard(lb);
+
+      if (adminFlag) {
+        const stats = await fetchAdminStatsRemote();
+        if (!cancelled) setAdminStats(stats);
+      }
+    };
+
+    sb.auth.getSession().then(({ data: sessionData }) => {
+      hydrateForSession(sessionData.session);
+    });
+
+    const { data: authListener } = sb.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setAuthError('');
+        setAuthMsg('');
+        setModal('recovery');
+      }
+      hydrateForSession(session);
     });
 
     return () => {
       cancelled = true;
       authListener.subscription.unsubscribe();
     };
-  }, []);
+  }, [loadLocalUser]);
 
   const addXP = useCallback(
     (amount: number, reason: string) => {
@@ -314,7 +431,7 @@ export default function StudySphereApp() {
   }, [remoteBoard, user.nickname, user.selectedClass, user.selectedBoard, user.xp]);
 
   const handleAnswerMcq = useCallback(
-    (mcq: McqItem, isRight: boolean) => {
+    (mcq: McqItem, isRight: boolean, skipXp = false) => {
       if (isRight) {
         setUser((prev) => {
           const solved = prev.solvedQuizCount + 1;
@@ -326,7 +443,7 @@ export default function StudySphereApp() {
             missionsDone: { ...prev.missionsDone, quiz: prev.missionsDone.quiz || gotMission },
           };
         });
-        addXP(5, 'Correct Answer');
+        if (!skipXp) addXP(5, 'Correct Answer');
       } else {
         setUser((prev) => ({
           ...prev,
@@ -337,10 +454,65 @@ export default function StudySphereApp() {
     [addXP],
   );
 
-  const handlePickQuiz = (oi: number) => {
-    if (quizPicked !== null) return;
+  const handleSubmitMcqServer = useCallback(
+    async (mcq: McqItem, selectedIndex: number) => {
+      const res = await submitMcqRemote(mcq.id, selectedIndex);
+      if (!res || res.error === 'AUTH_REQUIRED') {
+        toast('Sign in to save MCQ progress & earn verified XP!');
+        return null;
+      }
+      if (res.error === 'COOLDOWN') {
+        toast(res.message || 'Slow down — take 2 seconds to read the question!');
+        return null;
+      }
+      if (res.error) {
+        toast('Could not grade answer right now. Try again.');
+        return null;
+      }
+      const isCorrect = Boolean(res.is_correct);
+      if (typeof res.new_xp === 'number') {
+        setUser((prev) => {
+          const beforeLv = getLevelInfo(prev.xp).level;
+          const nextXp = res.new_xp ?? prev.xp;
+          const afterLv = getLevelInfo(nextXp).level;
+          if (afterLv > beforeLv) {
+            window.setTimeout(() => toast(`🎉 Level Up! Now Level ${afterLv}!`), 350);
+          }
+          return { ...prev, xp: nextXp };
+        });
+      }
+      handleAnswerMcq(mcq, isCorrect, true);
+      if (res.xp_awarded && res.xp_awarded > 0) {
+        toast(`+${res.xp_awarded} XP · Verified Correct!`);
+      } else if (isCorrect) {
+        toast('Correct! (XP already claimed for this MCQ)');
+      }
+      return {
+        isCorrect,
+        correctIndex: typeof res.correct_index === 'number' ? res.correct_index : selectedIndex,
+        explanation: res.explanation || mcq.explanation,
+      };
+    },
+    [handleAnswerMcq, toast],
+  );
+
+  const handlePickQuiz = async (oi: number) => {
+    if (quizPicked !== null || quizGrading) return;
     const item = quizPool[quizIdx];
     if (!item) return;
+
+    if (item.serverGraded) {
+      setQuizGrading(true);
+      const graded = await handleSubmitMcqServer(item, oi);
+      setQuizGrading(false);
+      if (!graded) return;
+      setQuizGraded(graded);
+      setQuizPicked(oi);
+      if (graded.isCorrect) setQuizScore((s) => s + 1);
+      return;
+    }
+
+    setQuizGraded(null);
     setQuizPicked(oi);
     const isRight = oi === item.correctIndex;
     if (isRight) setQuizScore((s) => s + 1);
@@ -349,11 +521,12 @@ export default function StudySphereApp() {
 
   const handleNextQuiz = () => {
     setQuizPicked(null);
+    setQuizGraded(null);
     if (quizIdx + 1 < quizPool.length) {
       setQuizIdx((i) => i + 1);
     } else {
       setQuizDone(true);
-      if (quizPool.length > 0 && quizScore / quizPool.length >= 0.8) {
+      if (!isSupabaseConfigured && quizPool.length > 0 && quizScore / quizPool.length >= 0.8) {
         addXP(30, '80%+ Quiz Bonus!');
       }
     }
@@ -363,6 +536,7 @@ export default function StudySphereApp() {
     if (typeof forMistakes === 'boolean') setMistakeMode(forMistakes);
     setQuizIdx(0);
     setQuizPicked(null);
+    setQuizGraded(null);
     setQuizScore(0);
     setQuizDone(false);
   };
@@ -482,6 +656,50 @@ export default function StudySphereApp() {
     setAuthMsg('Password reset link sent! Check your email inbox.');
   };
 
+  const handleResendVerification = async () => {
+    setAuthError('');
+    setAuthMsg('');
+    const sb = getSupabaseClient();
+    const email = authEmail.trim();
+    if (!sb || !email) {
+      setAuthError('Enter your email address first.');
+      return;
+    }
+    setAuthBusy(true);
+    const { error } = await sb.auth.resend({
+      type: 'signup',
+      email,
+    });
+    setAuthBusy(false);
+    if (error) {
+      setAuthError(error.message);
+      return;
+    }
+    setAuthMsg('Verification email resent! Please check your inbox & spam folder.');
+  };
+
+  const handleUpdateRecoveryPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthMsg('');
+    if (recoveryPassword.length < 6) {
+      setAuthError('New password must be at least 6 characters.');
+      return;
+    }
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    setAuthBusy(true);
+    const { error } = await sb.auth.updateUser({ password: recoveryPassword });
+    setAuthBusy(false);
+    if (error) {
+      setAuthError(error.message);
+      return;
+    }
+    setRecoveryPassword('');
+    setModal('none');
+    toast('Password updated successfully!');
+  };
+
   const handleSignOut = async () => {
     setAuthError('');
     setAuthMsg('');
@@ -489,32 +707,71 @@ export default function StudySphereApp() {
     if (sb) {
       await sb.auth.signOut();
     }
+    setSessionUserId(null);
     setSessionEmail('');
-    setUser((u) => ({ ...u, email: '' }));
+    setIsAdminVerified(false);
+    setAdminStats(null);
+    setShowAdmin(false);
+    loadLocalUser(null);
     setAuthPassword('');
     toast('Signed out');
     setModal('none');
   };
 
-  const handleSubmitBug = (e: React.FormEvent) => {
+  const handleDeleteAccountConfirmed = async () => {
+    setDeleteBusy(true);
+    const uid = sessionUserId;
+    if (uid && isSupabaseConfigured) {
+      const res = await deleteMyAccountRemote();
+      if (!res.ok) {
+        setDeleteBusy(false);
+        toast(`Could not delete cloud account: ${res.error || 'Run Batch 1 SQL migration first'}`);
+        return;
+      }
+      const sb = getSupabaseClient();
+      if (sb) await sb.auth.signOut();
+    }
+    try {
+      localStorage.removeItem(getUserKey(uid));
+      localStorage.removeItem(DATA_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setSessionUserId(null);
+    setSessionEmail('');
+    setIsAdminVerified(false);
+    setAdminStats(null);
+    setShowAdmin(false);
+    setUser(DEFAULT_USER);
+    setData(DEFAULT_DATA);
+    setDeleteBusy(false);
+    setModal('none');
+    toast(uid ? 'Account and all data permanently deleted.' : 'All local data reset.');
+  };
+
+  const handleSubmitBug = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bugText.trim()) return;
-    setData((d) => ({
-      ...d,
-      bugs: [
-        {
-          id: `b-${Date.now()}`,
-          message: bugText.trim(),
-          pageHint: NAV_ITEMS[tabIdx].en,
-          time: 'Just now',
-          resolved: false,
-        },
-        ...d.bugs,
-      ],
-    }));
+    const newBug = {
+      id: `b-${Date.now()}`,
+      message: bugText.trim(),
+      pageHint: reportTargetMcq ? 'MCQ Quiz' : NAV_ITEMS[tabIdx].en,
+      time: 'Just now',
+      resolved: false,
+      reportType: (reportTargetMcq ? 'question' : 'bug') as 'question' | 'bug',
+      targetId: reportTargetMcq?.id,
+    };
+    setData((d) => ({ ...d, bugs: [newBug, ...d.bugs] }));
+    if (isSupabaseConfigured) {
+      const err = await insertBugReportRemote(newBug, sessionUserId);
+      if (err) toast(`Saved locally (cloud sync note: ${err})`);
+      else toast(reportTargetMcq ? 'Question flagged for Admin review!' : 'Report sent to Admin!');
+    } else {
+      toast(reportTargetMcq ? 'Question flagged!' : 'Bug report sent to Admin Panel!');
+    }
     setBugText('');
+    setReportTargetMcq(null);
     setModal('none');
-    toast('Bug report sent to Admin Panel!');
   };
 
   const handleExportBackup = () => {
@@ -1018,7 +1275,15 @@ export default function StudySphereApp() {
                           </div>
                           <div className="flex flex-wrap gap-2">
                             <button
-                              onClick={() => setPomoRunning((r) => !r)}
+                              onClick={() => {
+                                setPomoRunning((r) => {
+                                  const next = !r;
+                                  if (next && pomoMode === 'study' && sessionUserId) {
+                                    startActivityRemote('pomodoro', 'active').catch(() => {});
+                                  }
+                                  return next;
+                                });
+                              }}
                               className="primary-btn rounded-full px-4 py-1.5 text-[12px] font-bold"
                             >
                               {pomoRunning ? 'Pause' : 'Start'}
@@ -1388,9 +1653,12 @@ export default function StudySphereApp() {
                         </h3>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           {quizPool[quizIdx].options.map((opt, oi) => {
+                            const resolvedCorrect = quizGraded
+                              ? quizGraded.correctIndex
+                              : quizPool[quizIdx].correctIndex;
                             let style: React.CSSProperties = {};
                             if (quizPicked !== null) {
-                              if (oi === quizPool[quizIdx].correctIndex) {
+                              if (oi === resolvedCorrect) {
                                 style = {
                                   background: 'rgba(16,185,129,0.22)',
                                   borderColor: 'rgba(16,185,129,0.6)',
@@ -1405,8 +1673,9 @@ export default function StudySphereApp() {
                             return (
                               <button
                                 key={oi}
+                                disabled={quizGrading}
                                 onClick={() => handlePickQuiz(oi)}
-                                className="glass-btn rounded-2xl px-4 py-3 text-left text-[13.5px] font-semibold flex items-center gap-2.5"
+                                className="glass-btn rounded-2xl px-4 py-3 text-left text-[13.5px] font-semibold flex items-center gap-2.5 disabled:opacity-60"
                                 style={style}
                               >
                                 <span
@@ -1426,18 +1695,35 @@ export default function StudySphereApp() {
                         {quizPicked !== null && (
                           <>
                             <div
-                              className="rounded-2xl p-3.5 text-[13px]"
+                              className="rounded-2xl p-3.5 text-[13px] space-y-1.5"
                               style={{
                                 background: 'var(--glass-soft)',
                                 border: '1px solid var(--glass-border)',
                               }}
                             >
-                              <b>
-                                {quizPicked === quizPool[quizIdx].correctIndex
-                                  ? '✅ Correct!'
-                                  : '❌ Saved to Mistake Book:'}
-                              </b>{' '}
-                              {quizPool[quizIdx].explanation}
+                              <div>
+                                <b>
+                                  {(
+                                    quizGraded
+                                      ? quizGraded.isCorrect
+                                      : quizPicked === quizPool[quizIdx].correctIndex
+                                  )
+                                    ? '✅ Correct!'
+                                    : '❌ Saved to Mistake Book:'}
+                                </b>{' '}
+                                {quizGraded ? quizGraded.explanation : quizPool[quizIdx].explanation}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReportTargetMcq(quizPool[quizIdx]);
+                                  setBugText('');
+                                  setModal('bug');
+                                }}
+                                className="text-[11px] font-semibold underline opacity-75 hover:opacity-100"
+                              >
+                                Report wrong question / typo
+                              </button>
                             </div>
                             <div className="flex justify-end">
                               <button
@@ -1467,7 +1753,17 @@ export default function StudySphereApp() {
                         {(user.nickname || 'S')[0].toUpperCase()}
                       </div>
                       <div className="min-w-0">
-                        <div className="font-bold text-[17px] truncate">{user.nickname}</div>
+                        <div className="flex items-center gap-2">
+                          <div className="font-bold text-[17px] truncate">{user.nickname}</div>
+                          {canSeeAdmin && isSupabaseConfigured && (
+                            <span
+                              className="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
+                              style={{ background: 'var(--pill-active)', color: 'var(--accent-1)' }}
+                            >
+                              Admin Verified
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[12px] truncate" style={{ color: 'var(--text-sub)' }}>
                           {trackLabel}
                         </div>
@@ -1476,27 +1772,36 @@ export default function StudySphereApp() {
                           style={{ color: 'var(--accent-2)' }}
                         >
                           {isSupabaseConfigured
-                            ? user.email
-                              ? `Signed in · ${user.email}`
-                              : 'Supabase Ready · Tap Login to sync'
-                            : 'Local Mode · Connect Supabase on Vercel for live sync'}
+                            ? sessionEmail
+                              ? `Signed in · ${sessionEmail}`
+                              : 'Tap Sign In to sync progress'
+                            : 'Local Mode · Demo Data'}
                         </div>
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2 shrink-0">
                       <button
-                        onClick={() => setModal('auth')}
+                        onClick={() => {
+                          setAuthError('');
+                          setAuthMsg('');
+                          setModal('auth');
+                        }}
                         className="primary-btn rounded-full px-4 py-2 text-[12px] font-bold"
                       >
-                        Google / Email Login
+                        {sessionEmail ? 'Account' : 'Google / Email Login'}
                       </button>
-                      <button
-                        onClick={() => setShowAdmin(true)}
-                        className="glass-btn rounded-full px-4 py-2 text-[12px] font-semibold flex items-center gap-1.5"
-                      >
-                        <Shield className="w-3.5 h-3.5" style={{ color: 'var(--accent-2)' }} />
-                        Admin Panel
-                      </button>
+                      {canSeeAdmin && (
+                        <button
+                          onClick={() => {
+                            setShowAdmin(true);
+                            if (isSupabaseConfigured) refreshAdminStats();
+                          }}
+                          className="glass-btn rounded-full px-4 py-2 text-[12px] font-semibold flex items-center gap-1.5"
+                        >
+                          <Shield className="w-3.5 h-3.5" style={{ color: 'var(--accent-2)' }} />
+                          Admin Panel
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -1613,17 +1918,12 @@ export default function StudySphereApp() {
                         <Download className="w-3.5 h-3.5" /> Export Data
                       </button>
                       <button
-                        onClick={() => {
-                          localStorage.removeItem(USER_KEY);
-                          localStorage.removeItem(DATA_KEY);
-                          setUser(DEFAULT_USER);
-                          setData(DEFAULT_DATA);
-                          toast('All local data reset.');
-                        }}
+                        onClick={() => setModal('deleteConfirm')}
                         className="glass-btn rounded-full px-3.5 py-2 text-[12px] font-semibold flex items-center gap-1.5"
                         style={{ color: 'var(--accent-danger)' }}
                       >
-                        <Trash2 className="w-3.5 h-3.5" /> Delete My Data
+                        <Trash2 className="w-3.5 h-3.5" />{' '}
+                        {sessionUserId ? 'Delete Account & Data' : 'Delete My Data'}
                       </button>
                     </div>
                   </div>
@@ -1702,31 +2002,93 @@ export default function StudySphereApp() {
               }));
               toast('Saved offline + Downloads folder!');
             }}
-            onMarkNote={() => {
-              if (!user.completedNotes.includes(activeChapter.id)) {
-                setUser((u) => ({
-                  ...u,
-                  completedNotes: [...u.completedNotes, activeChapter.id],
-                  missionsDone: { ...u.missionsDone, note: true },
-                }));
-                addXP(15, 'Notes Completed');
-              } else toast('Already completed ✓');
+            onMarkNote={async () => {
+              if (user.completedNotes.includes(activeChapter.id)) return toast('Already completed ✓');
+              if (sessionUserId) {
+                const res = await completeChapterActivityRemote('note', activeChapter.id);
+                if (res?.error === 'TOO_FAST') {
+                  return toast(`Keep reading ${res.remaining_sec || 10}s more for verified XP!`);
+                }
+                if (res && !res.error && typeof res.new_xp === 'number') {
+                  setUser((u) => ({
+                    ...u,
+                    xp: res.new_xp ?? u.xp,
+                    completedNotes: [...u.completedNotes, activeChapter.id],
+                    missionsDone: { ...u.missionsDone, note: true },
+                  }));
+                  return toast(
+                    res.already_claimed
+                      ? 'Marked complete ✓ (XP already claimed)'
+                      : `+${res.xp_awarded || 15} XP · Notes Verified!`,
+                  );
+                }
+              }
+              setUser((u) => ({
+                ...u,
+                completedNotes: [...u.completedNotes, activeChapter.id],
+                missionsDone: { ...u.missionsDone, note: true },
+              }));
+              addXP(15, 'Notes Completed');
             }}
-            onMarkVideo={() => {
-              if (!user.completedVideos.includes(activeChapter.id)) {
-                setUser((u) => ({ ...u, completedVideos: [...u.completedVideos, activeChapter.id] }));
-                addXP(20, 'Video Lecture Complete');
-              } else toast('Already watched ✓');
+            onMarkVideo={async () => {
+              if (user.completedVideos.includes(activeChapter.id)) return toast('Already watched ✓');
+              if (sessionUserId) {
+                const res = await completeChapterActivityRemote('video', activeChapter.id);
+                if (res?.error === 'TOO_FAST') {
+                  return toast(`Watch ${res.remaining_sec || 15}s more for verified XP!`);
+                }
+                if (res && !res.error && typeof res.new_xp === 'number') {
+                  setUser((u) => ({
+                    ...u,
+                    xp: res.new_xp ?? u.xp,
+                    completedVideos: [...u.completedVideos, activeChapter.id],
+                  }));
+                  return toast(
+                    res.already_claimed
+                      ? 'Marked watched ✓ (XP already claimed)'
+                      : `+${res.xp_awarded || 25} XP · Video Verified!`,
+                  );
+                }
+              }
+              setUser((u) => ({ ...u, completedVideos: [...u.completedVideos, activeChapter.id] }));
+              addXP(20, 'Video Lecture Complete');
             }}
-            onMarkAudio={() => {
-              if (!user.completedAudios.includes(activeChapter.id)) {
-                setUser((u) => ({
-                  ...u,
-                  completedAudios: [...u.completedAudios, activeChapter.id],
-                  missionsDone: { ...u.missionsDone, audio: true },
-                }));
-                addXP(20, 'Audio Revision Complete');
-              } else toast('Already listened ✓');
+            onMarkAudio={async () => {
+              if (user.completedAudios.includes(activeChapter.id)) return toast('Already listened ✓');
+              if (sessionUserId) {
+                const res = await completeChapterActivityRemote('audio', activeChapter.id);
+                if (res?.error === 'TOO_FAST') {
+                  return toast(`Listen ${res.remaining_sec || 15}s more for verified XP!`);
+                }
+                if (res && !res.error && typeof res.new_xp === 'number') {
+                  setUser((u) => ({
+                    ...u,
+                    xp: res.new_xp ?? u.xp,
+                    completedAudios: [...u.completedAudios, activeChapter.id],
+                    missionsDone: { ...u.missionsDone, audio: true },
+                  }));
+                  return toast(
+                    res.already_claimed
+                      ? 'Marked listened ✓ (XP already claimed)'
+                      : `+${res.xp_awarded || 20} XP · Audio Verified!`,
+                  );
+                }
+              }
+              setUser((u) => ({
+                ...u,
+                completedAudios: [...u.completedAudios, activeChapter.id],
+                missionsDone: { ...u.missionsDone, audio: true },
+              }));
+              addXP(20, 'Audio Revision Complete');
+            }}
+            onStartActivity={(kind) => {
+              if (sessionUserId) startActivityRemote(kind, activeChapter.id).catch(() => {});
+            }}
+            onSubmitMcq={handleSubmitMcqServer}
+            onReportQuestion={(mcq) => {
+              setReportTargetMcq(mcq);
+              setBugText('');
+              setModal('bug');
             }}
             onAnswerMcq={handleAnswerMcq}
             onToast={toast}
@@ -1741,6 +2103,21 @@ export default function StudySphereApp() {
             data={data}
             isLiveSupabase={isSupabaseConfigured}
             userEmail={isSupabaseConfigured ? sessionEmail : user.email}
+            isAdminVerified={isAdminVerified}
+            adminStats={adminStats}
+            onRefreshStats={() => {
+              refreshAdminStats();
+              toast('Stats refreshed!');
+            }}
+            onResolveFlag={async (flagId) => {
+              const ok = await resolveSuspiciousFlagRemote(flagId);
+              if (ok) {
+                toast('Flag marked reviewed ✓');
+                refreshAdminStats();
+              } else {
+                toast('Could not update flag');
+              }
+            }}
             onBack={() => setShowAdmin(false)}
             onOpenAuth={() => {
               setShowAdmin(false);
@@ -1749,52 +2126,75 @@ export default function StudySphereApp() {
               setAuthMode('signin');
               setModal('auth');
             }}
-            onAddSubject={(s: Subject) => {
+            onAddSubject={async (s: Subject) => {
               setData((d) => ({ ...d, subjects: [...d.subjects, s] }));
+              if (isSupabaseConfigured) {
+                const err = await upsertSubjectRemote(s);
+                if (err) return toast(`Cloud sync failed: ${err}`);
+              }
               toast(`Added subject: ${s.name}`);
             }}
-            onAddChapter={(ch: Chapter) => {
+            onAddChapter={async (ch: Chapter) => {
               setData((d) => ({ ...d, chapters: [ch, ...d.chapters] }));
+              if (isSupabaseConfigured) {
+                const err = await upsertChapterRemote(ch);
+                if (err) return toast(`Cloud sync failed: ${err}`);
+              }
               toast(`Published ${ch.title}`);
             }}
-            onAddMcqs={(items: McqItem[]) => {
+            onAddMcqs={async (items: McqItem[]) => {
               setData((d) => ({ ...d, mcqs: [...items, ...d.mcqs] }));
+              if (isSupabaseConfigured) {
+                const err = await insertMcqsRemote(items);
+                if (err) return toast(`Cloud sync failed: ${err}`);
+              }
               toast(`Published ${items.length} MCQ${items.length > 1 ? 's' : ''}!`);
             }}
-            onDeleteMcq={(id) => {
+            onDeleteMcq={async (id) => {
               setData((d) => ({ ...d, mcqs: d.mcqs.filter((m) => m.id !== id) }));
+              if (isSupabaseConfigured) {
+                const err = await deleteMcqRemote(id);
+                if (err) return toast(`Cloud delete failed: ${err}`);
+              }
               toast('MCQ deleted');
             }}
-            onSendNotification={(title, body, targetBoard, targetClass) => {
-              setData((d) => ({
-                ...d,
-                notifications: [
-                  {
-                    id: `n-${Date.now()}`,
-                    title,
-                    body,
-                    targetBoard,
-                    targetClass,
-                    time: 'Just now',
-                    read: false,
-                  },
-                  ...d.notifications,
-                ],
-              }));
+            onSendNotification={async (title, body, targetBoard, targetClass) => {
+              const notif = {
+                id: `n-${Date.now()}`,
+                title,
+                body,
+                targetBoard,
+                targetClass,
+                time: 'Just now',
+                read: false,
+              };
+              setData((d) => ({ ...d, notifications: [notif, ...d.notifications] }));
+              if (isSupabaseConfigured) {
+                const err = await insertNotificationRemote(notif);
+                if (err) return toast(`Cloud sync failed: ${err}`);
+              }
               toast('Notification pushed 🔔');
             }}
-            onUpdateCountdown={(item: ExamCountdown) => {
+            onUpdateCountdown={async (item: ExamCountdown) => {
               setData((d) => ({
                 ...d,
                 countdowns: d.countdowns.map((c) => (c.id === item.id ? item : c)),
               }));
+              if (isSupabaseConfigured) {
+                const err = await updateCountdownRemote(item);
+                if (err) return toast(`Cloud sync failed: ${err}`);
+              }
               toast(`Updated ${item.label}`);
             }}
-            onResolveBug={(id) => {
+            onResolveBug={async (id) => {
               setData((d) => ({
                 ...d,
                 bugs: d.bugs.map((b) => (b.id === id ? { ...b, resolved: true } : b)),
               }));
+              if (isSupabaseConfigured) {
+                const err = await resolveBugRemote(id);
+                if (err) return toast(`Cloud update failed: ${err}`);
+              }
               toast('Bug resolved ✓');
             }}
             onExportBackup={handleExportBackup}
@@ -2011,9 +2411,23 @@ export default function StudySphereApp() {
                     drag="x"
                     dragConstraints={{ left: 0, right: 0 }}
                     dragElastic={0.45}
-                    onDragEnd={(_, info) => {
+                    onDragEnd={async (_, info) => {
                       if (info.offset.x > 70) {
-                        addXP(10, 'Flashcard Mastered!');
+                        if (sessionUserId) {
+                          const res = await awardFlashcardXpRemote(flashCard.id);
+                          if (res && !res.error && typeof res.new_xp === 'number') {
+                            setUser((u) => ({ ...u, xp: res.new_xp ?? u.xp }));
+                            toast(
+                              res.already_claimed
+                                ? 'Revised ✓ (daily XP claimed for this card)'
+                                : `+${res.xp_awarded || 10} XP · Flashcard Verified!`,
+                            );
+                          } else if (res?.error === 'RPC_MISSING') {
+                            addXP(10, 'Flashcard Mastered!');
+                          }
+                        } else {
+                          addXP(10, 'Flashcard Mastered!');
+                        }
                         setFlashFlipped(false);
                         setFlashIdx((i) => i + 1);
                       } else if (info.offset.x < -70) {
@@ -2050,8 +2464,22 @@ export default function StudySphereApp() {
                       ← Revise Again
                     </button>
                     <button
-                      onClick={() => {
-                        addXP(10, 'Flashcard Mastered!');
+                      onClick={async () => {
+                        if (sessionUserId) {
+                          const res = await awardFlashcardXpRemote(flashCard.id);
+                          if (res && !res.error && typeof res.new_xp === 'number') {
+                            setUser((u) => ({ ...u, xp: res.new_xp ?? u.xp }));
+                            toast(
+                              res.already_claimed
+                                ? 'Revised ✓ (daily XP claimed for this card)'
+                                : `+${res.xp_awarded || 10} XP · Flashcard Verified!`,
+                            );
+                          } else if (res?.error === 'RPC_MISSING') {
+                            addXP(10, 'Flashcard Mastered!');
+                          }
+                        } else {
+                          addXP(10, 'Flashcard Mastered!');
+                        }
                         setFlashFlipped(false);
                         setFlashIdx((i) => i + 1);
                       }}
@@ -2234,25 +2662,36 @@ export default function StudySphereApp() {
                       </button>
 
                       {isSupabaseConfigured && authMode === 'signin' && (
-                        <button
-                          type="button"
-                          disabled={authBusy}
-                          onClick={handleForgotPassword}
-                          className="w-full text-center text-[12px] font-semibold opacity-80 hover:opacity-100 pt-0.5"
-                          style={{ color: 'var(--accent-2)' }}
-                        >
-                          Forgot Password?
-                        </button>
+                        <div className="flex items-center justify-between pt-0.5 text-[12px] font-semibold">
+                          <button
+                            type="button"
+                            disabled={authBusy}
+                            onClick={handleForgotPassword}
+                            className="opacity-80 hover:opacity-100"
+                            style={{ color: 'var(--accent-2)' }}
+                          >
+                            Forgot Password?
+                          </button>
+                          <button
+                            type="button"
+                            disabled={authBusy}
+                            onClick={handleResendVerification}
+                            className="opacity-75 hover:opacity-100"
+                            style={{ color: 'var(--text-sub)' }}
+                          >
+                            Resend verify email
+                          </button>
+                        </div>
                       )}
                     </form>
                   )}
                 </div>
               )}
 
-              {modal === 'bug' && (
-                <form onSubmit={handleSubmitBug} className="space-y-3">
+              {modal === 'recovery' && (
+                <form onSubmit={handleUpdateRecoveryPassword} className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-bold text-[17px]">Report a Bug / Feedback</h3>
+                    <h3 className="font-bold text-[17px]">Set New Password</h3>
                     <button
                       type="button"
                       onClick={() => setModal('none')}
@@ -2261,12 +2700,111 @@ export default function StudySphereApp() {
                       <X className="w-4 h-4" />
                     </button>
                   </div>
+                  <p className="text-[12.5px]" style={{ color: 'var(--text-sub)' }}>
+                    Enter a new password (min 6 characters) for your StudySphere account.
+                  </p>
+                  <input
+                    required
+                    type="password"
+                    autoComplete="new-password"
+                    value={recoveryPassword}
+                    onChange={(e) => setRecoveryPassword(e.target.value)}
+                    placeholder="New password (min 6 chars)"
+                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[13px]"
+                  />
+                  {authError && (
+                    <div
+                      className="rounded-xl px-3 py-2 text-[12px] font-medium"
+                      style={{ background: 'rgba(239,68,68,0.12)', color: '#dc2626' }}
+                    >
+                      {authError}
+                    </div>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={authBusy}
+                    className="primary-btn w-full rounded-full py-2.5 text-[13px] font-bold disabled:opacity-60"
+                  >
+                    {authBusy ? 'Updating...' : 'Update Password'}
+                  </button>
+                </form>
+              )}
+
+              {modal === 'deleteConfirm' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-[17px]" style={{ color: 'var(--accent-danger)' }}>
+                      {sessionUserId ? 'Delete Account & Data?' : 'Reset Local Data?'}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setModal('none')}
+                      className="glass-btn w-8 h-8 rounded-full flex items-center justify-center"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
+                    {sessionUserId
+                      ? 'This will permanently delete your account, profile, XP, streak, bookmarks, and mistake book from StudySphere cloud and this device. This cannot be undone.'
+                      : 'This will clear all saved progress, bookmarks, and settings stored on this device.'}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setModal('none')}
+                      className="glass-btn rounded-full py-2.5 text-[13px] font-bold"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deleteBusy}
+                      onClick={handleDeleteAccountConfirmed}
+                      className="rounded-full py-2.5 text-[13px] font-bold text-white disabled:opacity-60"
+                      style={{ background: '#dc2626' }}
+                    >
+                      {deleteBusy ? 'Deleting...' : 'Yes, Delete'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {modal === 'bug' && (
+                <form onSubmit={handleSubmitBug} className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-[17px]">
+                      {reportTargetMcq ? 'Report Wrong Question' : 'Report a Bug / Feedback'}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReportTargetMcq(null);
+                        setModal('none');
+                      }}
+                      className="glass-btn w-8 h-8 rounded-full flex items-center justify-center"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  {reportTargetMcq && (
+                    <div
+                      className="rounded-xl p-2.5 text-[12px]"
+                      style={{ background: 'var(--glass-soft)', border: '1px solid var(--glass-border)' }}
+                    >
+                      <b>Question:</b> {reportTargetMcq.question}
+                    </div>
+                  )}
                   <textarea
                     required
                     rows={3}
                     value={bugText}
                     onChange={(e) => setBugText(e.target.value)}
-                    placeholder="e.g., Class 10 UP Board PDF link broken..."
+                    placeholder={
+                      reportTargetMcq
+                        ? 'e.g., Option B should be correct / typo in formula...'
+                        : 'e.g., Class 10 UP Board PDF link broken...'
+                    }
                     className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[13px]"
                   />
                   <button

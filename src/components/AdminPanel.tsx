@@ -1,6 +1,6 @@
 'use client';
 
-import type { AppData, Chapter, ExamCountdown, McqItem, Subject } from '@/lib/types';
+import type { AdminStats, AppData, Chapter, ExamCountdown, McqItem, Subject } from '@/lib/types';
 import {
   ADMIN_EMAIL,
   BOARDS,
@@ -20,8 +20,11 @@ import {
   Download,
   FileSpreadsheet,
   Plus,
+  RefreshCw,
+  ShieldAlert,
   Trash2,
   Upload,
+  Users,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 
@@ -29,6 +32,10 @@ interface AdminPanelProps {
   data: AppData;
   isLiveSupabase: boolean;
   userEmail: string;
+  isAdminVerified?: boolean;
+  adminStats?: AdminStats | null;
+  onRefreshStats?: () => void;
+  onResolveFlag?: (id: string) => void;
   onBack: () => void;
   onAddSubject: (subj: Subject) => void;
   onAddChapter: (ch: Chapter) => void;
@@ -46,6 +53,10 @@ export default function AdminPanel({
   data,
   isLiveSupabase,
   userEmail,
+  isAdminVerified,
+  adminStats,
+  onRefreshStats,
+  onResolveFlag,
   onBack,
   onAddSubject,
   onAddChapter,
@@ -97,7 +108,7 @@ export default function AdminPanel({
   const [cdId, setCdId] = useState(data.countdowns[0]?.id || 'jee');
   const [cdDate, setCdDate] = useState(data.countdowns[0]?.targetDate || '2027-01-24');
 
-  const isAuthorized = !isLiveSupabase || userEmail.toLowerCase() === ADMIN_EMAIL;
+  const isAuthorized = !isLiveSupabase || Boolean(isAdminVerified) || userEmail.toLowerCase() === ADMIN_EMAIL;
 
   const filteredChapters = useMemo(
     () => data.chapters.filter((c) => c.subjectId === subjectId),
@@ -299,23 +310,144 @@ export default function AdminPanel({
       ) : (
         <div className="scroll-pane flex-1 pb-8">
           <div className="max-w-5xl mx-auto space-y-4">
-            {/* Summary Row */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {[
-                { label: 'Chapters', val: data.chapters.length },
-                { label: 'MCQs', val: data.mcqs.length },
-                { label: 'Alerts', val: data.notifications.length },
-                { label: 'Open Bugs', val: data.bugs.filter((b) => !b.resolved).length },
-              ].map((s) => (
-                <div key={s.label} className="glass rounded-2xl p-3 text-center">
-                  <div className="text-xl font-extrabold" style={{ color: 'var(--accent-1)' }}>
-                    {s.val}
-                  </div>
-                  <div className="text-[11px] font-semibold" style={{ color: 'var(--text-dim)' }}>
-                    {s.label}
-                  </div>
+            {/* Admin Overview Analytics */}
+            <div className="glass rounded-[24px] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-bold text-[15px]">
+                  <Users className="w-4 h-4" style={{ color: 'var(--accent-1)' }} />
+                  Overview & Analytics
                 </div>
-              ))}
+                {onRefreshStats && (
+                  <button
+                    onClick={onRefreshStats}
+                    className="glass-btn rounded-full px-3 py-1 text-[11.5px] font-bold flex items-center gap-1"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Refresh
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {[
+                  {
+                    label: 'Total Users',
+                    val: adminStats ? adminStats.total_users : isLiveSupabase ? '—' : 'Local',
+                  },
+                  {
+                    label: 'New (Today / 7d)',
+                    val: adminStats ? `${adminStats.signups_today} / ${adminStats.signups_7d}` : '—',
+                  },
+                  {
+                    label: 'Active Today',
+                    val: adminStats ? adminStats.active_today : '—',
+                  },
+                  {
+                    label: 'MCQs Solved',
+                    val: adminStats ? adminStats.total_mcqs_solved : '—',
+                  },
+                  { label: 'Chapters', val: adminStats?.total_chapters ?? data.chapters.length },
+                  { label: 'MCQs', val: adminStats?.total_mcqs ?? data.mcqs.length },
+                  {
+                    label: 'Open Bugs / Flags',
+                    val: adminStats
+                      ? `${adminStats.open_bugs} / ${adminStats.question_reports}`
+                      : data.bugs.filter((b) => !b.resolved).length,
+                  },
+                  {
+                    label: 'Anti-Cheat Alerts',
+                    val: adminStats ? adminStats.suspicious_count : 0,
+                  },
+                ].map((s) => (
+                  <div
+                    key={s.label}
+                    className="rounded-2xl p-3 text-center"
+                    style={{ background: 'var(--glass-soft)', border: '1px solid var(--glass-border)' }}
+                  >
+                    <div className="text-lg font-extrabold" style={{ color: 'var(--accent-1)' }}>
+                      {s.val}
+                    </div>
+                    <div className="text-[11px] font-semibold" style={{ color: 'var(--text-dim)' }}>
+                      {s.label}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {adminStats &&
+                (Object.keys(adminStats.by_class || {}).length > 0 ||
+                  Object.keys(adminStats.by_board || {}).length > 0 ||
+                  Object.keys(adminStats.by_exam || {}).length > 0) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-[11.5px]">
+                    {[
+                      { title: 'By Class', map: adminStats.by_class },
+                      { title: 'By Board', map: adminStats.by_board },
+                      { title: 'By Exam', map: adminStats.by_exam },
+                    ].map((grp) => (
+                      <div
+                        key={grp.title}
+                        className="rounded-xl p-2.5 space-y-1"
+                        style={{ background: 'var(--glass-soft)', border: '1px solid var(--glass-border)' }}
+                      >
+                        <div className="font-bold text-[11px] uppercase" style={{ color: 'var(--text-dim)' }}>
+                          {grp.title}
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {Object.entries(grp.map || {}).map(([k, v]) => (
+                            <span
+                              key={k}
+                              className="px-2 py-0.5 rounded-full font-semibold"
+                              style={{ background: 'var(--pill-active)', color: 'var(--accent-1)' }}
+                            >
+                              {k}: {v}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+              {adminStats?.recent_flags && adminStats.recent_flags.length > 0 && (
+                <div
+                  className="rounded-2xl p-3 space-y-2"
+                  style={{
+                    background: 'rgba(245,158,11,0.10)',
+                    border: '1px solid rgba(245,158,11,0.35)',
+                  }}
+                >
+                  <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-amber-700 dark:text-amber-300">
+                    <ShieldAlert className="w-4 h-4" />
+                    Anti-Cheat Review Queue ({adminStats.recent_flags.length})
+                  </div>
+                  {adminStats.recent_flags.map((f) => (
+                    <div
+                      key={f.id}
+                      className="flex items-center justify-between gap-2 text-[12px] rounded-xl px-3 py-1.5"
+                      style={{ background: 'var(--glass-soft)' }}
+                    >
+                      <span>
+                        <b>{f.nickname || 'Student'}</b> · {f.reason}
+                      </span>
+                      {onResolveFlag && (
+                        <button
+                          onClick={() => onResolveFlag(f.id)}
+                          className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold shrink-0"
+                        >
+                          Mark Reviewed
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {isLiveSupabase && !adminStats && (
+                <div className="text-[11.5px]" style={{ color: 'var(--text-dim)' }}>
+                  Run <code>supabase/migration_batch1.sql</code> in Supabase SQL Editor to unlock live user
+                  analytics &amp; 5-layer anti-cheat XP.
+                </div>
+              )}
             </div>
 
             {/* 4 Cascading Target Dropdowns */}
@@ -695,6 +827,14 @@ export default function AdminPanel({
                       style={{ background: 'var(--glass-soft)', border: '1px solid var(--glass-border)' }}
                     >
                       <div className="text-[12.5px]">
+                        {b.reportType === 'question' && (
+                          <span
+                            className="inline-block mr-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold"
+                            style={{ background: 'rgba(245,158,11,0.18)', color: '#b45309' }}
+                          >
+                            Wrong MCQ{b.targetId ? ` · ${b.targetId}` : ''}
+                          </span>
+                        )}
                         {b.message}
                         <div className="text-[10.5px] mt-0.5" style={{ color: 'var(--text-dim)' }}>
                           {b.pageHint} · {b.time}

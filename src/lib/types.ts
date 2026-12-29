@@ -10,6 +10,9 @@ export interface Subject {
   icon: string;
   grad: string;
   description: string;
+  boards?: string[];
+  classes?: string[];
+  streams?: string[];
 }
 
 export interface Chapter {
@@ -17,6 +20,7 @@ export interface Chapter {
   subjectId: string;
   board: string;
   classLevel: string;
+  stream?: string;
   examFocus: string;
   num: string;
   title: string;
@@ -38,13 +42,15 @@ export interface McqItem {
   chapterId?: string;
   board: string;
   classLevel: string;
+  stream?: string;
   examFocus: string;
   language: LangMode;
   difficulty: 'easy' | 'medium' | 'hard';
   question: string;
   options: [string, string, string, string];
-  correctIndex: number;
+  correctIndex: number; // -1 when fetched from public_mcqs (graded server-side)
   explanation: string;
+  serverGraded?: boolean;
 }
 
 export interface Flashcard {
@@ -77,10 +83,39 @@ export interface BugReport {
   pageHint: string;
   time: string;
   resolved: boolean;
+  reportType?: 'bug' | 'question' | 'chapter_request';
+  targetId?: string;
+}
+
+export interface SuspiciousFlag {
+  id: string;
+  reason: string;
+  meta: Record<string, unknown>;
+  created_at: string;
+  nickname: string | null;
+}
+
+export interface AdminStats {
+  total_users: number;
+  signups_today: number;
+  signups_7d: number;
+  active_today: number;
+  total_chapters: number;
+  total_mcqs: number;
+  total_flashcards: number;
+  total_mcqs_solved: number;
+  open_bugs: number;
+  question_reports: number;
+  suspicious_count: number;
+  by_class: Record<string, number>;
+  by_board: Record<string, number>;
+  by_exam: Record<string, number>;
+  recent_flags: SuspiciousFlag[];
 }
 
 export interface LeaderboardEntry {
   nickname: string;
+  avatar?: string;
   cls: string;
   xp: number;
   isMe?: boolean;
@@ -90,10 +125,14 @@ export interface UserState {
   theme: ThemeMode;
   lang: LangMode;
   nickname: string;
+  avatar?: string;
   email: string;
   selectedClass: string;
   selectedBoard: string;
+  selectedStream?: string;
   selectedExam: string;
+  onboardingDone?: boolean;
+  lastStudyDate?: string;
   xp: number;
   streak: number;
   freezes: number;
