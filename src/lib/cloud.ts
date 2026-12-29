@@ -3,8 +3,10 @@ import type {
   AdminStats,
   AppData,
   AppNotification,
+  AppSettings,
   BugReport,
   Chapter,
+  ContentTag,
   ExamCountdown,
   Flashcard,
   LeaderboardEntry,
@@ -25,6 +27,11 @@ function formatRelativeTime(iso?: string | null): string {
   return `${Math.floor(diffHr / 24)}d ago`;
 }
 
+function asTag(val: unknown): ContentTag {
+  if (val === 'PYQ' || val === 'Board' || val === 'Important') return val;
+  return 'Standard';
+}
+
 export async function checkServerIsAdmin(): Promise<boolean | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
@@ -33,12 +40,20 @@ export async function checkServerIsAdmin(): Promise<boolean | null> {
   return Boolean(data);
 }
 
-export async function fetchRemoteLeaderboard(): Promise<LeaderboardEntry[] | null> {
+export async function fetchRemoteLeaderboard(filters?: {
+  classLevel?: string;
+  board?: string;
+  exam?: string;
+}): Promise<LeaderboardEntry[] | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
 
-  // Prefer privacy-safe RPC with is_me highlight (no UUID exposure)
-  const rpcRes = await sb.rpc('get_leaderboard', { p_limit: 20 });
+  const rpcRes = await sb.rpc('get_leaderboard', {
+    p_limit: 25,
+    p_class: filters?.classLevel || '',
+    p_board: filters?.board || '',
+    p_exam: filters?.exam || '',
+  });
   if (!rpcRes.error && Array.isArray(rpcRes.data) && rpcRes.data.length > 0) {
     return rpcRes.data.map(
       (r: {
@@ -47,37 +62,71 @@ export async function fetchRemoteLeaderboard(): Promise<LeaderboardEntry[] | nul
         selected_class: string;
         selected_board: string;
         xp: number;
+        streak?: number;
         is_me?: boolean;
       }) => ({
         nickname: r.is_me ? `${r.nickname} (You)` : r.nickname,
-        avatar: r.avatar,
+        avatar: r.avatar || '🎓',
         cls: `${r.selected_class} · ${r.selected_board}`,
         xp: r.xp,
+        streak: r.streak,
         isMe: Boolean(r.is_me),
       }),
     );
   }
 
-  // Fallback to v1 view before Batch 1 SQL migration is applied
-  const { data } = await sb.from('public_leaderboard').select('*').limit(10);
+  // Fallback for older migration signature (1 arg)
+  const rpcLegacy = await sb.rpc('get_leaderboard', { p_limit: 20 });
+  if (!rpcLegacy.error && Array.isArray(rpcLegacy.data) && rpcLegacy.data.length > 0) {
+    return rpcLegacy.data.map(
+      (r: {
+        nickname: string;
+        avatar?: string;
+        selected_class: string;
+        selected_board: string;
+        xp: number;
+        streak?: number;
+        is_me?: boolean;
+      }) => ({
+        nickname: r.is_me ? `${r.nickname} (You)` : r.nickname,
+        avatar: r.avatar || '🎓',
+        cls: `${r.selected_class} · ${r.selected_board}`,
+        xp: r.xp,
+        streak: r.streak,
+        isMe: Boolean(r.is_me),
+      }),
+    );
+  }
+
+  const { data } = await sb.from('public_leaderboard').select('*').limit(15);
   if (!data || data.length === 0) return null;
-  return data.map((r: { nickname: string; selected_class: string; selected_board: string; xp: number }) => ({
-    nickname: r.nickname,
-    cls: `${r.selected_class} · ${r.selected_board}`,
-    xp: r.xp,
-  }));
+  return data.map(
+    (r: {
+      nickname: string;
+      selected_class: string;
+      selected_board: string;
+      xp: number;
+      streak?: number;
+    }) => ({
+      nickname: r.nickname,
+      cls: `${r.selected_class} · ${r.selected_board}`,
+      xp: r.xp,
+      streak: r.streak,
+    }),
+  );
 }
 
 export async function fetchRemoteContent(isAdmin: boolean): Promise<Partial<AppData> | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
 
-  const [subjRes, chRes, flashRes, notifRes, cdRes] = await Promise.all([
+  const [subjRes, chRes, flashRes, notifRes, cdRes, settingsRes] = await Promise.all([
     sb.from('subjects').select('*').order('sort_order', { ascending: true }),
-    sb.from('chapters').select('*').order('created_at', { ascending: false }).limit(200),
-    sb.from('flashcards').select('*').order('created_at', { ascending: false }).limit(200),
-    sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(50),
+    sb.from('chapters').select('*').order('created_at', { ascending: false }).limit(500),
+    sb.from('flashcards').select('*').order('created_at', { ascending: false }).limit(500),
+    sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(80),
     sb.from('exam_countdowns').select('*'),
+    sb.from('app_settings').select('*').eq('id', 'global').maybeSingle(),
   ]);
 
   const out: Partial<AppData> = {};
@@ -104,6 +153,8 @@ export async function fetchRemoteContent(isAdmin: boolean): Promise<Partial<AppD
       classLevel: c.class_level,
       stream: c.stream || undefined,
       examFocus: c.exam_focus,
+      tag: asTag(c.tag),
+      published: c.published !== false,
       num: c.chapter_num,
       title: c.title,
       hiTitle: c.hi_title,
@@ -119,9 +170,8 @@ export async function fetchRemoteContent(isAdmin: boolean): Promise<Partial<AppD
     }));
   }
 
-  // MCQs: Admin reads full `mcqs` table; Students read `public_mcqs` (no answer key leaked!)
   const mcqTable = isAdmin ? 'mcqs' : 'public_mcqs';
-  const mcqRes = await sb.from(mcqTable).select('*').order('created_at', { ascending: false }).limit(200);
+  const mcqRes = await sb.from(mcqTable).select('*').order('created_at', { ascending: false }).limit(500);
   if (!mcqRes.error && mcqRes.data && mcqRes.data.length > 0) {
     out.mcqs = mcqRes.data.map((m) => ({
       id: m.id,
@@ -131,6 +181,8 @@ export async function fetchRemoteContent(isAdmin: boolean): Promise<Partial<AppD
       classLevel: m.class_level,
       stream: m.stream || undefined,
       examFocus: m.exam_focus,
+      tag: asTag(m.tag),
+      published: m.published !== false,
       language: m.language === 'hi' ? 'hi' : 'en',
       difficulty: m.difficulty === 'easy' || m.difficulty === 'hard' ? m.difficulty : 'medium',
       question: m.question,
@@ -145,12 +197,11 @@ export async function fetchRemoteContent(isAdmin: boolean): Promise<Partial<AppD
       serverGraded: !isAdmin && typeof m.correct_index !== 'number',
     }));
   } else if (!isAdmin) {
-    // Graceful fallback before Batch 1 SQL migration is applied
     const fallbackRes = await sb
       .from('mcqs')
       .select('*')
       .order('created_at', { ascending: false })
-      .limit(200);
+      .limit(500);
     if (!fallbackRes.error && fallbackRes.data && fallbackRes.data.length > 0) {
       out.mcqs = fallbackRes.data.map((m) => ({
         id: m.id,
@@ -158,7 +209,10 @@ export async function fetchRemoteContent(isAdmin: boolean): Promise<Partial<AppD
         chapterId: m.chapter_id || undefined,
         board: m.board,
         classLevel: m.class_level,
+        stream: m.stream || undefined,
         examFocus: m.exam_focus,
+        tag: asTag(m.tag),
+        published: m.published !== false,
         language: m.language === 'hi' ? 'hi' : 'en',
         difficulty: m.difficulty === 'easy' || m.difficulty === 'hard' ? m.difficulty : 'medium',
         question: m.question,
@@ -205,12 +259,26 @@ export async function fetchRemoteContent(isAdmin: boolean): Promise<Partial<AppD
     })) as ExamCountdown[];
   }
 
+  if (!settingsRes.error && settingsRes.data) {
+    const st = settingsRes.data;
+    out.settings = {
+      bannerEnabled: Boolean(st.banner_enabled),
+      bannerText: st.banner_text || '',
+      bannerType: st.banner_type === 'warning' || st.banner_type === 'success' ? st.banner_type : 'info',
+      booksEnabled: Boolean(st.books_enabled),
+      recommendedBooks: Array.isArray(st.recommended_books) ? st.recommended_books : [],
+      proBannerEnabled: st.pro_banner_enabled !== false,
+      proBannerTitle: st.pro_banner_title || 'StudySphere Pro (Optional · Phase 2)',
+      proBannerDesc: st.pro_banner_desc || 'Core notes, PDFs, MCQs & XP stay 100% free.',
+    } as AppSettings;
+  }
+
   if (isAdmin) {
     const bugRes = await sb
       .from('bug_reports')
       .select('*')
       .order('created_at', { ascending: false })
-      .limit(100);
+      .limit(150);
     if (!bugRes.error && bugRes.data) {
       out.bugs = bugRes.data.map((b) => ({
         id: b.id,
@@ -241,16 +309,16 @@ export async function fetchAndEnsureRemoteProfile(
   if (!data) {
     const safeNick = fallbackNick.trim().slice(0, 24) || 'Student';
     await sb.from('profiles').insert({ id: userId, nickname: safeNick });
-    return { nickname: safeNick };
+    return { nickname: safeNick, onboardingDone: false };
   }
 
   return {
     nickname: data.nickname || fallbackNick,
-    avatar: data.avatar || undefined,
+    avatar: data.avatar || '🎓',
     selectedClass: data.selected_class || 'Class 12',
     selectedBoard: data.selected_board || 'CBSE',
-    selectedStream: data.selected_stream || undefined,
-    selectedExam: data.selected_exam || 'JEE',
+    selectedStream: data.selected_stream || '',
+    selectedExam: data.selected_exam || 'Boards',
     lang: data.lang === 'hi' ? 'hi' : 'en',
     xp: typeof data.xp === 'number' ? data.xp : 0,
     streak: typeof data.streak === 'number' ? data.streak : 1,
@@ -262,15 +330,28 @@ export async function fetchAndEnsureRemoteProfile(
     mistakeIds: Array.isArray(data.mistake_ids) ? data.mistake_ids : [],
     solvedQuizCount: typeof data.solved_quiz_count === 'number' ? data.solved_quiz_count : 0,
     pomoDoneCount: typeof data.pomo_done_count === 'number' ? data.pomo_done_count : 0,
-    onboardingDone: typeof data.onboarding_done === 'boolean' ? data.onboarding_done : undefined,
+    onboardingDone: typeof data.onboarding_done === 'boolean' ? data.onboarding_done : false,
     lastStudyDate: data.last_study_date || undefined,
+    studyDays: Array.isArray(data.study_days) ? data.study_days : [],
+    weeklyMinutes: data.weekly_minutes && typeof data.weekly_minutes === 'object' ? data.weekly_minutes : {},
+    lastChapterId: data.last_chapter_id || undefined,
   };
 }
 
 export async function syncProfilePrefs(userId: string, patch: Record<string, unknown>) {
   const sb = getSupabaseClient();
   if (!sb || !userId) return;
-  await sb.from('profiles').update(patch).eq('id', userId);
+  const { error } = await sb.from('profiles').update(patch).eq('id', userId);
+  if (error) {
+    // Graceful fallback if optional Batch 2+ columns aren't migrated yet
+    const safePatch: Record<string, unknown> = {};
+    for (const k of ['nickname', 'selected_class', 'selected_board', 'selected_exam', 'lang', 'bookmarks']) {
+      if (k in patch) safePatch[k] = patch[k];
+    }
+    if (Object.keys(safePatch).length > 0) {
+      await sb.from('profiles').update(safePatch).eq('id', userId);
+    }
+  }
 }
 
 // --- Anti-Cheat Server RPC Wrappers ---
@@ -367,19 +448,41 @@ export async function deleteMyAccountRemote(): Promise<{ ok: boolean; error?: st
   return { ok: true };
 }
 
-// --- Live Content Write Helpers ---
+// --- Full Live Admin CRUD ---
 
 export async function upsertSubjectRemote(s: Subject): Promise<string | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
-  const { error } = await sb.from('subjects').upsert({
+  const payload = {
     id: s.id,
     name: s.name,
     hi_name: s.hiName,
     icon: s.icon,
     grad: s.grad,
     description: s.description,
-  });
+    boards: s.boards || ['UP Board', 'CBSE'],
+    classes: s.classes || ['Class 11', 'Class 12'],
+    streams: s.streams || [],
+  };
+  const { error } = await sb.from('subjects').upsert(payload);
+  if (error?.message.includes('boards')) {
+    const fb = await sb.from('subjects').upsert({
+      id: s.id,
+      name: s.name,
+      hi_name: s.hiName,
+      icon: s.icon,
+      grad: s.grad,
+      description: s.description,
+    });
+    return fb.error ? fb.error.message : null;
+  }
+  return error ? error.message : null;
+}
+
+export async function deleteSubjectRemote(id: string): Promise<string | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  const { error } = await sb.from('subjects').delete().eq('id', id);
   return error ? error.message : null;
 }
 
@@ -391,7 +494,9 @@ export async function upsertChapterRemote(c: Chapter): Promise<string | null> {
     subject_id: c.subjectId,
     board: c.board,
     class_level: c.classLevel,
+    stream: c.stream || '',
     exam_focus: c.examFocus,
+    tag: c.tag || 'Standard',
     chapter_num: c.num,
     title: c.title,
     hi_title: c.hiTitle,
@@ -404,8 +509,15 @@ export async function upsertChapterRemote(c: Chapter): Promise<string | null> {
     audio_title: c.audioTitle,
     audio_url: c.audioUrl,
     audio_length: c.audioLength,
-    published: true,
+    published: c.published !== false,
   });
+  return error ? error.message : null;
+}
+
+export async function deleteChapterRemote(id: string): Promise<string | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  const { error } = await sb.from('chapters').delete().eq('id', id);
   return error ? error.message : null;
 }
 
@@ -418,14 +530,16 @@ export async function insertMcqsRemote(items: McqItem[]): Promise<string | null>
     chapter_id: m.chapterId || null,
     board: m.board,
     class_level: m.classLevel,
+    stream: m.stream || '',
     exam_focus: m.examFocus,
+    tag: m.tag || 'Standard',
     language: m.language,
     difficulty: m.difficulty,
     question: m.question,
     options: m.options,
     correct_index: m.correctIndex,
     explanation: m.explanation,
-    published: true,
+    published: m.published !== false,
   }));
   const { error } = await sb.from('mcqs').upsert(rows);
   return error ? error.message : null;
@@ -435,6 +549,27 @@ export async function deleteMcqRemote(id: string): Promise<string | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
   const { error } = await sb.from('mcqs').delete().eq('id', id);
+  return error ? error.message : null;
+}
+
+export async function insertFlashcardsRemote(items: Flashcard[]): Promise<string | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  const rows = items.map((f) => ({
+    id: f.id,
+    subject_id: f.subjectId,
+    chapter_id: f.chapterId || null,
+    front_text: f.front,
+    back_text: f.back,
+  }));
+  const { error } = await sb.from('flashcards').upsert(rows);
+  return error ? error.message : null;
+}
+
+export async function deleteFlashcardRemote(id: string): Promise<string | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  const { error } = await sb.from('flashcards').delete().eq('id', id);
   return error ? error.message : null;
 }
 
@@ -451,6 +586,13 @@ export async function insertNotificationRemote(n: AppNotification): Promise<stri
   return error ? error.message : null;
 }
 
+export async function deleteNotificationRemote(id: string): Promise<string | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  const { error } = await sb.from('notifications').delete().eq('id', id);
+  return error ? error.message : null;
+}
+
 export async function updateCountdownRemote(cd: ExamCountdown): Promise<string | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
@@ -458,6 +600,23 @@ export async function updateCountdownRemote(cd: ExamCountdown): Promise<string |
     id: cd.id,
     label: cd.label,
     target_date: cd.targetDate,
+  });
+  return error ? error.message : null;
+}
+
+export async function upsertSettingsRemote(st: AppSettings): Promise<string | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  const { error } = await sb.from('app_settings').upsert({
+    id: 'global',
+    banner_enabled: st.bannerEnabled,
+    banner_text: st.bannerText,
+    banner_type: st.bannerType,
+    books_enabled: st.booksEnabled,
+    recommended_books: st.recommendedBooks,
+    pro_banner_enabled: st.proBannerEnabled,
+    pro_banner_title: st.proBannerTitle,
+    pro_banner_desc: st.proBannerDesc,
   });
   return error ? error.message : null;
 }
@@ -474,7 +633,6 @@ export async function insertBugReportRemote(bug: BugReport, userId?: string | nu
     report_type: bug.reportType || 'bug',
     target_id: bug.targetId || '',
   });
-  // Fallback if Batch 1 columns aren't migrated yet
   if (error?.message.includes('report_type')) {
     const fb = await sb.from('bug_reports').insert({
       id: bug.id,
@@ -492,5 +650,12 @@ export async function resolveBugRemote(id: string): Promise<string | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
   const { error } = await sb.from('bug_reports').update({ resolved: true }).eq('id', id);
+  return error ? error.message : null;
+}
+
+export async function deleteBugRemote(id: string): Promise<string | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  const { error } = await sb.from('bug_reports').delete().eq('id', id);
   return error ? error.message : null;
 }

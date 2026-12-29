@@ -2,6 +2,10 @@ export type ThemeMode = 'light' | 'dark';
 export type LangMode = 'en' | 'hi';
 export type MainTab = 'home' | 'study' | 'quiz' | 'profile';
 export type ChapterTab = 'notes' | 'video' | 'audio' | 'mcq';
+export type StreamType = 'PCM' | 'PCB' | 'PCMB' | 'Commerce' | 'Arts' | '';
+export type ContentTag = 'Standard' | 'PYQ' | 'Board' | 'Important';
+export type SyllabusStatus = 'not_started' | 'reading' | 'mastered';
+export type NotesReadMode = 'glass' | 'sepia' | 'night';
 
 export interface Subject {
   id: string;
@@ -22,6 +26,8 @@ export interface Chapter {
   classLevel: string;
   stream?: string;
   examFocus: string;
+  tag?: ContentTag;
+  published?: boolean;
   num: string;
   title: string;
   hiTitle: string;
@@ -44,6 +50,8 @@ export interface McqItem {
   classLevel: string;
   stream?: string;
   examFocus: string;
+  tag?: ContentTag;
+  published?: boolean;
   language: LangMode;
   difficulty: 'easy' | 'medium' | 'hard';
   question: string;
@@ -87,6 +95,25 @@ export interface BugReport {
   targetId?: string;
 }
 
+export interface RecommendedBook {
+  id: string;
+  title: string;
+  subtitle: string;
+  url: string;
+  tag: string;
+}
+
+export interface AppSettings {
+  bannerEnabled: boolean;
+  bannerText: string;
+  bannerType: 'info' | 'warning' | 'success';
+  booksEnabled: boolean;
+  recommendedBooks: RecommendedBook[];
+  proBannerEnabled: boolean;
+  proBannerTitle: string;
+  proBannerDesc: string;
+}
+
 export interface SuspiciousFlag {
   id: string;
   reason: string;
@@ -101,14 +128,17 @@ export interface AdminStats {
   signups_7d: number;
   active_today: number;
   total_chapters: number;
+  draft_chapters?: number;
   total_mcqs: number;
   total_flashcards: number;
   total_mcqs_solved: number;
   open_bugs: number;
   question_reports: number;
+  chapter_requests?: number;
   suspicious_count: number;
   by_class: Record<string, number>;
   by_board: Record<string, number>;
+  by_stream?: Record<string, number>;
   by_exam: Record<string, number>;
   recent_flags: SuspiciousFlag[];
 }
@@ -118,11 +148,13 @@ export interface LeaderboardEntry {
   avatar?: string;
   cls: string;
   xp: number;
+  streak?: number;
   isMe?: boolean;
 }
 
 export interface UserState {
   theme: ThemeMode;
+  liteMode?: boolean;
   lang: LangMode;
   nickname: string;
   avatar?: string;
@@ -133,6 +165,9 @@ export interface UserState {
   selectedExam: string;
   onboardingDone?: boolean;
   lastStudyDate?: string;
+  studyDays?: string[];
+  weeklyMinutes?: Record<string, number>;
+  lastChapterId?: string;
   xp: number;
   streak: number;
   freezes: number;
@@ -156,4 +191,5 @@ export interface AppData {
   notifications: AppNotification[];
   countdowns: ExamCountdown[];
   bugs: BugReport[];
+  settings: AppSettings;
 }

@@ -4,11 +4,19 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'StudySphere — Class 9–12, UP Board, CBSE, JEE & NEET',
   description:
-    'A Liquid Glass study app with notes, NCERT PDFs, video lectures, audio revision, MCQs, flashcards, mistake book, XP streaks, and a zero-code admin panel.',
+    'A Liquid Glass study app with notes, NCERT PDFs, video lectures, audio revision, MCQs, flashcards, mistake book, fair XP streaks, and a zero-code admin panel.',
   manifest: '/manifest.json',
   icons: {
-    icon: '/icon.svg',
-    apple: '/icon.svg',
+    icon: [
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icon.svg', type: 'image/svg+xml' },
+    ],
+    apple: [{ url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'StudySphere',
   },
 };
 

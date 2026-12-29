@@ -1,10 +1,114 @@
-import type { LangMode, McqItem } from './types';
+import type {
+  AppData,
+  Chapter,
+  ContentTag,
+  ExamCountdown,
+  Flashcard,
+  LangMode,
+  McqItem,
+  Subject,
+  SyllabusStatus,
+  UserState,
+} from './types';
 
 export const ADMIN_EMAIL = (process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'dcironmangamer@gmail.com').toLowerCase();
 
 export const BOARDS = ['UP Board', 'CBSE'] as const;
 export const CLASSES = ['Class 9', 'Class 10', 'Class 11', 'Class 12', 'Dropper'] as const;
+export const STREAMS = ['PCM', 'PCB', 'PCMB', 'Commerce', 'Arts'] as const;
 export const EXAMS = ['Boards', 'JEE', 'NEET'] as const;
+export const CONTENT_TAGS: ContentTag[] = ['Standard', 'PYQ', 'Board', 'Important'];
+export const AVATARS = ['🎓', '🚀', '⚡', '📚', '🧠', '🔬', '🌟', '🦉', '🔥', '🎯'] as const;
+
+const BLOCKED_NICK_TERMS = ['admin', 'moderator', 'official', 'fuck', 'shit', 'bitch', 'asshole', 'sex'];
+
+export function isSeniorClass(cls: string): boolean {
+  return cls === 'Class 11' || cls === 'Class 12' || cls === 'Dropper';
+}
+
+export function getExamsForTrack(cls: string, stream?: string): readonly string[] {
+  if (!isSeniorClass(cls)) return ['Boards'];
+  if (stream === 'PCM') return ['Boards', 'JEE'];
+  if (stream === 'PCB') return ['Boards', 'NEET'];
+  if (stream === 'PCMB') return ['Boards', 'JEE', 'NEET'];
+  if (stream === 'Commerce' || stream === 'Arts') return ['Boards'];
+  return EXAMS;
+}
+
+export function validateNickname(raw: string): { valid: boolean; value: string; error?: string } {
+  const cleaned = raw.trim().replace(/\s+/g, ' ');
+  if (cleaned.length < 2) {
+    return { valid: false, value: cleaned, error: 'Nickname must be at least 2 characters.' };
+  }
+  if (cleaned.length > 24) {
+    return { valid: false, value: cleaned.slice(0, 24), error: 'Max 24 characters allowed.' };
+  }
+  if (/@/.test(cleaned)) {
+    return { valid: false, value: cleaned, error: 'Do not put email addresses in public nicknames.' };
+  }
+  if (/\d{7,}/.test(cleaned.replace(/\D/g, ''))) {
+    return { valid: false, value: cleaned, error: 'Do not put phone numbers in public nicknames.' };
+  }
+  const low = cleaned.toLowerCase();
+  if (BLOCKED_NICK_TERMS.some((term) => low.includes(term))) {
+    return { valid: false, value: cleaned, error: 'Please choose a friendly student nickname.' };
+  }
+  return { valid: true, value: cleaned };
+}
+
+export function subjectMatchesTrack(
+  s: Subject,
+  board: string,
+  cls: string,
+  stream?: string,
+  exam?: string,
+): boolean {
+  if (s.boards && s.boards.length > 0 && !s.boards.includes(board)) return false;
+  if (s.classes && s.classes.length > 0 && !s.classes.includes(cls)) return false;
+
+  if (isSeniorClass(cls)) {
+    if (exam === 'JEE') return ['phy', 'chem', 'math'].includes(s.id);
+    if (exam === 'NEET') return ['phy', 'chem', 'bio'].includes(s.id);
+    if (stream && s.streams && s.streams.length > 0 && !s.streams.includes(stream)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function chapterMatchesTrack(
+  ch: Chapter,
+  board: string,
+  cls: string,
+  stream?: string,
+  exam?: string,
+): boolean {
+  if (ch.published === false) return false;
+  const boardOk = !ch.board || ch.board === 'All' || ch.board === board;
+  const classOk = !ch.classLevel || ch.classLevel === 'All' || ch.classLevel === cls;
+  if (!boardOk || !classOk) return false;
+  if (isSeniorClass(cls) && stream && ch.stream && ch.stream !== stream && ch.stream !== 'All') {
+    if (ch.stream === 'PCMB' && (stream === 'PCM' || stream === 'PCB')) return true;
+    return false;
+  }
+  if (exam && exam !== 'Boards' && ch.examFocus && ch.examFocus !== 'Boards' && ch.examFocus !== exam) {
+    return false;
+  }
+  return true;
+}
+
+export function countdownMatchesTrack(
+  cd: ExamCountdown,
+  cls: string,
+  stream?: string,
+  exam?: string,
+): boolean {
+  if (cd.id === 'boards') return true;
+  if (!isSeniorClass(cls)) return false;
+  if (cd.id === 'jee') return exam === 'JEE' || stream === 'PCM' || stream === 'PCMB';
+  if (cd.id === 'neet') return exam === 'NEET' || stream === 'PCB' || stream === 'PCMB';
+  return true;
+}
 
 export function getLevelInfo(xp: number) {
   const safeXp = Math.max(0, Math.floor(xp));
@@ -16,6 +120,64 @@ export function getLevelInfo(xp: number) {
   else if (level >= 5) title = 'Dedicated Scholar';
   else if (level >= 2) title = 'Scholar in Training';
   return { level, into, pct: into, title };
+}
+
+export function getTodayKey(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getLast7DayKeys(ref = new Date()): string[] {
+  const keys: string[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const dt = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() - i);
+    keys.push(getTodayKey(dt));
+  }
+  return keys;
+}
+
+export function getWeekDayLabel(isoDate: string): string {
+  const dt = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(dt.getTime())) return '';
+  return ['S', 'M', 'T', 'W', 'T', 'F', 'S'][dt.getDay()];
+}
+
+export function computeLocalStreakUpdate(
+  prevStreak: number,
+  prevFreezes: number,
+  lastDate?: string,
+  prevDays: string[] = [],
+  todayStr = getTodayKey(),
+): { streak: number; freezes: number; lastStudyDate: string; studyDays: string[] } {
+  const studyDays = prevDays.includes(todayStr) ? prevDays : [todayStr, ...prevDays].slice(0, 21);
+  if (!lastDate)
+    return { streak: Math.max(1, prevStreak || 1), freezes: prevFreezes, lastStudyDate: todayStr, studyDays };
+  if (lastDate === todayStr)
+    return { streak: prevStreak, freezes: prevFreezes, lastStudyDate: todayStr, studyDays };
+
+  const last = new Date(`${lastDate}T00:00:00`);
+  const today = new Date(`${todayStr}T00:00:00`);
+  const diffDays = Math.round((today.getTime() - last.getTime()) / (1000 * 60 * 60 * 24));
+
+  if (diffDays === 1) {
+    return { streak: prevStreak + 1, freezes: prevFreezes, lastStudyDate: todayStr, studyDays };
+  }
+  if (diffDays === 2 && prevFreezes > 0) {
+    return { streak: prevStreak + 1, freezes: prevFreezes - 1, lastStudyDate: todayStr, studyDays };
+  }
+  return { streak: 1, freezes: prevFreezes, lastStudyDate: todayStr, studyDays };
+}
+
+export function getSyllabusStatus(chapterId: string, user: UserState): SyllabusStatus {
+  const note = user.completedNotes.includes(chapterId);
+  const video = user.completedVideos.includes(chapterId);
+  const audio = user.completedAudios.includes(chapterId);
+  const doneCount = Number(note) + Number(video) + Number(audio);
+  if (doneCount >= 2 || (note && audio)) return 'mastered';
+  if (doneCount === 1 || user.lastChapterId === chapterId) return 'reading';
+  return 'not_started';
 }
 
 export function sanitizeHttpsUrl(raw: string): string {
@@ -39,8 +201,9 @@ export function toYouTubeEmbedUrl(raw: string): string {
       return /^[a-zA-Z0-9_-]{6,15}$/.test(id) ? `https://www.youtube-nocookie.com/embed/${id}` : '';
     }
     if (u.hostname.includes('youtube.com')) {
-      if (u.pathname.startsWith('/embed/'))
+      if (u.pathname.startsWith('/embed/')) {
         return safe.replace('www.youtube.com', 'www.youtube-nocookie.com');
+      }
       const v = u.searchParams.get('v');
       if (v && /^[a-zA-Z0-9_-]{6,15}$/.test(v)) {
         return `https://www.youtube-nocookie.com/embed/${v}`;
@@ -93,7 +256,9 @@ export interface BulkMcqDefaults {
   chapterId?: string;
   board: string;
   classLevel: string;
+  stream?: string;
   examFocus: string;
+  tag?: ContentTag;
 }
 
 /**
@@ -111,7 +276,6 @@ export function parseBulkMcqs(rawText: string, defaults: BulkMcqDefaults): McqIt
   for (let i = 0; i < lines.length; i++) {
     const cols = parseCsvLine(lines[i]);
     if (cols.length < 6) continue;
-    // Skip header row automatically
     if (i === 0 && cols[0].toLowerCase() === 'question') continue;
 
     const [q, a, b, c, d, rawCorrect, exp = '', rawDiff = 'medium', rawLang = 'en'] = cols;
@@ -134,7 +298,10 @@ export function parseBulkMcqs(rawText: string, defaults: BulkMcqDefaults): McqIt
       chapterId: defaults.chapterId,
       board: defaults.board,
       classLevel: defaults.classLevel,
+      stream: defaults.stream,
       examFocus: defaults.examFocus,
+      tag: defaults.tag || 'Standard',
+      published: true,
       language,
       difficulty,
       question: q,
@@ -146,12 +313,65 @@ export function parseBulkMcqs(rawText: string, defaults: BulkMcqDefaults): McqIt
   return result;
 }
 
+export function parseBulkFlashcards(rawText: string, subjectId: string, chapterId?: string): Flashcard[] {
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return [];
+  const out: Flashcard[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const cols = parseCsvLine(lines[i]);
+    if (cols.length < 2) continue;
+    if (i === 0 && cols[0].toLowerCase() === 'front') continue;
+    const [front, back] = cols;
+    if (!front || !back) continue;
+    out.push({
+      id: `fc-bulk-${Date.now()}-${i}`,
+      subjectId,
+      chapterId,
+      front,
+      back,
+    });
+  }
+  return out;
+}
+
 export const SAMPLE_MCQ_CSV = [
   'question,option_a,option_b,option_c,option_d,correct,explanation,difficulty,language',
   '"SI unit of electric flux is:","V·m","N/C","J·s","Tesla",A,"Electric flux Φ = E·A has unit (N/C)·m² = V·m.",easy,en',
   '"Which lens is used to correct myopia?","Convex","Concave","Cylindrical","Plano-convex",B,"Myopia (nearsightedness) is corrected with a diverging concave lens.",easy,en',
   '"Dimension of Planck constant h is:","ML²T⁻¹","MLT⁻²","ML²T⁻²","M⁰LT⁻¹",A,"E = hν ⇒ [h] = [E]/[ν] = ML²T⁻² / T⁻¹ = ML²T⁻¹.",medium,en',
 ].join('\n');
+
+export const SAMPLE_FLASHCARD_CSV = [
+  'front,back',
+  '"Ohm\'s Law","V = I × R  (at constant temperature)"',
+  '"Quadratic Formula","x = (-b ± √(b² - 4ac)) / 2a"',
+  '"Ideal Gas Equation","PV = nRT  (R = 8.314 J/mol·K)"',
+].join('\n');
+
+export function validateBackupJson(raw: string): { ok: boolean; data?: Partial<AppData>; error?: string } {
+  try {
+    const parsed = JSON.parse(raw) as { data?: Partial<AppData> } & Partial<AppData>;
+    const candidate = parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
+    if (
+      !candidate ||
+      (!Array.isArray(candidate.subjects) &&
+        !Array.isArray(candidate.chapters) &&
+        !Array.isArray(candidate.mcqs))
+    ) {
+      return { ok: false, error: 'Backup JSON missing subjects, chapters, or mcqs arrays.' };
+    }
+    return { ok: true, data: candidate };
+  } catch {
+    return { ok: false, error: 'Invalid JSON file format.' };
+  }
+}
+
+export function buildWhatsAppShareUrl(text: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
 
 export function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type: mime });

@@ -35,6 +35,9 @@ jobs:
       - name: Production build
         run: npm run build
 
+      - name: Run smoke & security tests
+        run: npm test
+
   secret-scan:
     name: Gitleaks Secret Scan
     runs-on: ubuntu-latest
