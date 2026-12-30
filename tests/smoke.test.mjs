@@ -65,6 +65,7 @@ test('No raw HTML injection, admin email leak, or dev clutter copy in UI compone
     'src/components/MathText.tsx',
     'src/components/ProfileModals.tsx',
     'src/components/SplashAndAuth.tsx',
+    'src/components/GlobalSearchModal.tsx',
     'src/components/WeeklyChart.tsx',
     'src/components/SubjectIcon.tsx',
   ]) {
@@ -81,6 +82,7 @@ test('All split SQL migration files exist and have balanced dollar quotes', () =
     'supabase/part2_core_rpcs.sql',
     'supabase/part3_activity_admin_rpcs.sql',
     'supabase/part4_seed_subjects.sql',
+    'supabase/part5_optional_extras.sql',
     'supabase/migration_all_remaining.sql',
   ]) {
     const sql = fs.readFileSync(path.join(root, file), 'utf8');

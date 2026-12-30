@@ -31,6 +31,14 @@ import {
   upsertSettingsRemote,
   upsertSubjectRemote,
 } from '@/lib/cloud';
+import {
+  NATIVE_AUTH_CALLBACK,
+  closeNativeBrowser,
+  getCapacitorPlugins,
+  isNativeApp,
+  openNativeOAuthUrl,
+  syncNativeStatusBar,
+} from '@/lib/native';
 import { DEFAULT_DATA, DEFAULT_SETTINGS, DEFAULT_USER } from '@/lib/seed';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
 import type {
@@ -60,6 +68,7 @@ import {
   getSyllabusStatus,
   getTodayKey,
   isSeniorClass,
+  sanitizeHttpsUrl,
   subjectMatchesTrack,
   validateNickname,
 } from '@/lib/utils';
@@ -91,6 +100,7 @@ import {
   Play,
   RotateCcw,
   Search,
+  Send,
   Share2,
   Shield,
   Snowflake,
@@ -107,6 +117,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AdminPanel from './AdminPanel';
 import ChapterReader from './ChapterReader';
+import GlobalSearchModal from './GlobalSearchModal';
 import MathText from './MathText';
 import { ChapterRequestModal, ProfileSetupModal, QuickTrackModal, ShareCardModal } from './ProfileModals';
 import { AuthGate, SplashScreen } from './SplashAndAuth';
@@ -159,6 +170,7 @@ export default function StudySphereApp() {
   const [showAdmin, setShowAdmin] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
   const [showAllNotifs, setShowAllNotifs] = useState(false);
+  const [showGlobalSearch, setShowGlobalSearch] = useState(false);
   const [modal, setModal] = useState<ModalKind>('none');
 
   // Track & filter toggles
@@ -181,6 +193,9 @@ export default function StudySphereApp() {
   const [quizDone, setQuizDone] = useState(false);
   const [quizGrading, setQuizGrading] = useState(false);
   const [quizShake, setQuizShake] = useState(false);
+  const [quizHistory, setQuizHistory] = useState<
+    { mcq: McqItem; picked: number; correctIndex: number; isCorrect: boolean; explanation: string }[]
+  >([]);
   const [quizGraded, setQuizGraded] = useState<{
     isCorrect: boolean;
     correctIndex: number;
@@ -360,11 +375,66 @@ export default function StudySphereApp() {
     return () => window.clearTimeout(splashTimer);
   }, [loadLocalUser]);
 
-  // Apply theme & Lite Mode attributes
+  // Apply theme, Lite Mode & native Android Status Bar colors
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', user.theme);
     document.documentElement.setAttribute('data-lite', user.liteMode ? 'true' : 'false');
+    syncNativeStatusBar(user.theme);
   }, [user.theme, user.liteMode]);
+
+  // Native Android (Capacitor): deep-link Google OAuth callback & Hardware Back Button
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    const appPlugin = getCapacitorPlugins()?.App;
+    if (!appPlugin) return;
+    let urlHandle: { remove: () => void } | undefined;
+    let backHandle: { remove: () => void } | undefined;
+
+    appPlugin
+      .addListener('appUrlOpen', async ({ url }) => {
+        if (!url || !url.startsWith(NATIVE_AUTH_CALLBACK)) return;
+        const sb = getSupabaseClient();
+        if (!sb) return;
+        await closeNativeBrowser();
+        try {
+          const parsed = new URL(url.replace('#', '?'));
+          const code = parsed.searchParams.get('code');
+          const accessToken = parsed.searchParams.get('access_token');
+          const refreshToken = parsed.searchParams.get('refresh_token');
+          if (code) {
+            await sb.auth.exchangeCodeForSession(code);
+          } else if (accessToken && refreshToken) {
+            await sb.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+          }
+          toast('Signed in with Google!');
+        } catch {
+          toast('Could not complete Google Sign-In.');
+        }
+      })
+      .then((h) => {
+        urlHandle = h;
+      });
+
+    appPlugin
+      .addListener('backButton', () => {
+        if (showGlobalSearch) return setShowGlobalSearch(false);
+        if (modal !== 'none' && modal !== 'onboarding') return setModal('none');
+        if (showNotifs) return setShowNotifs(false);
+        if (activeChapterId) return setActiveChapterId(null);
+        if (showAdmin) return setShowAdmin(false);
+        if (activeSubjectId) return setActiveSubjectId(null);
+        if (tabIdx > 0) return setTabIdx(0);
+        appPlugin.exitApp();
+      })
+      .then((h) => {
+        backHandle = h;
+      });
+
+    return () => {
+      urlHandle?.remove();
+      backHandle?.remove();
+    };
+  }, [showGlobalSearch, modal, showNotifs, activeChapterId, showAdmin, activeSubjectId, tabIdx, toast]);
 
   // Persist local state isolated per account
   useEffect(() => {
@@ -643,6 +713,7 @@ export default function StudySphereApp() {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'Escape') {
+        if (showGlobalSearch) return setShowGlobalSearch(false);
         if (modal !== 'none' && modal !== 'onboarding') return setModal('none');
         if (showNotifs) return setShowNotifs(false);
         if (activeChapterId) return setActiveChapterId(null);
@@ -675,6 +746,7 @@ export default function StudySphereApp() {
     authResolved,
     sessionUserId,
     localDemoSignedIn,
+    showGlobalSearch,
   ]);
 
   const levelInfo = useMemo(() => getLevelInfo(user.xp), [user.xp]);
@@ -940,6 +1012,16 @@ export default function StudySphereApp() {
       setQuizGraded(graded);
       setQuizPicked(oi);
       if (graded.isCorrect) setQuizScore((s) => s + 1);
+      setQuizHistory((prev) => [
+        ...prev,
+        {
+          mcq: item,
+          picked: oi,
+          correctIndex: graded.correctIndex,
+          isCorrect: graded.isCorrect,
+          explanation: graded.explanation,
+        },
+      ]);
       return;
     }
 
@@ -947,6 +1029,16 @@ export default function StudySphereApp() {
     setQuizPicked(oi);
     const isRight = oi === item.correctIndex;
     if (isRight) setQuizScore((s) => s + 1);
+    setQuizHistory((prev) => [
+      ...prev,
+      {
+        mcq: item,
+        picked: oi,
+        correctIndex: item.correctIndex,
+        isCorrect: isRight,
+        explanation: item.explanation,
+      },
+    ]);
     handleAnswerMcq(item, isRight);
   };
 
@@ -970,6 +1062,7 @@ export default function StudySphereApp() {
     setQuizPicked(null);
     setQuizGraded(null);
     setQuizScore(0);
+    setQuizHistory([]);
     setQuizDone(false);
     setMockMinutes(timedMin);
     setMockSecLeft(timedMin * 60);
@@ -981,18 +1074,28 @@ export default function StudySphereApp() {
     const sb = getSupabaseClient();
     if (!sb) return setAuthError('Google Sign-In requires live cloud setup.');
     setAuthBusy(true);
-    const { error } = await sb.auth.signInWithOAuth({
+    const native = isNativeApp();
+    const { data: oauthData, error } = await sb.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.location.origin },
+      options: {
+        redirectTo: native ? NATIVE_AUTH_CALLBACK : window.location.origin,
+        skipBrowserRedirect: native,
+      },
     });
-    setAuthBusy(false);
     if (error) {
+      setAuthBusy(false);
       setAuthError(
         error.message.toLowerCase().includes('provider')
           ? 'Google Sign-In is not enabled yet. Please use Email & Password.'
           : error.message,
       );
+      return;
     }
+    if (native && oauthData?.url) {
+      const opened = await openNativeOAuthUrl(oauthData.url);
+      if (!opened) window.location.href = oauthData.url;
+    }
+    setAuthBusy(false);
   };
 
   const handleToggleTerms = useCallback((next: boolean) => {
@@ -1487,6 +1590,15 @@ export default function StudySphereApp() {
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
+              type="button"
+              onClick={() => setShowGlobalSearch(true)}
+              className="glass-btn rounded-full w-9 h-9 flex items-center justify-center"
+              aria-label="Global search"
+              title="Search chapters, formulas & MCQs"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+            <button
               onClick={() => setUser((u) => ({ ...u, lang: u.lang === 'en' ? 'hi' : 'en' }))}
               className="glass-btn rounded-full px-2.5 min-h-[38px] text-[11.5px] font-bold"
             >
@@ -1750,6 +1862,11 @@ export default function StudySphereApp() {
                       studyDays={user.studyDays}
                       weeklyMinutes={user.weeklyMinutes}
                       streak={user.streak}
+                      dailyGoalMin={user.dailyGoalMin || 30}
+                      onChangeGoal={(mins) => {
+                        setUser((u) => ({ ...u, dailyGoalMin: mins }));
+                        toast(`Daily goal set to ${mins} min!`);
+                      }}
                       isHindi={isHindi}
                     />
 
@@ -2394,33 +2511,85 @@ export default function StudySphereApp() {
                         </div>
                       </div>
                     ) : quizDone ? (
-                      <div className="text-center py-6 space-y-3">
-                        <div className="text-4xl">{quizScore / quizPool.length >= 0.8 ? '🏆' : '🎯'}</div>
-                        <div className="text-2xl font-extrabold">
-                          Score: {quizScore} / {quizPool.length} (
-                          {Math.round((quizScore / quizPool.length) * 100)}%)
+                      <div className="space-y-4 py-3">
+                        <div className="text-center space-y-2.5">
+                          <div className="text-4xl">{quizScore / quizPool.length >= 0.8 ? '🏆' : '🎯'}</div>
+                          <div className="text-2xl font-extrabold tabular-nums">
+                            Score: {quizScore} / {quizPool.length} (
+                            {Math.round((quizScore / quizPool.length) * 100)}%)
+                          </div>
+                          {user.negMark && (
+                            <div className="text-[13px]" style={{ color: 'var(--text-sub)' }}>
+                              Exam Score: {quizScore * 4 - (quizPool.length - quizScore)} /{' '}
+                              {quizPool.length * 4}
+                            </div>
+                          )}
+                          <div className="flex flex-wrap justify-center gap-2 pt-1">
+                            <button
+                              onClick={openShareScore}
+                              className="glass-btn rounded-full px-5 py-2.5 text-[13px] font-bold flex items-center gap-1.5"
+                            >
+                              <Share2 className="w-4 h-4" />
+                              Share Score
+                            </button>
+                            <button
+                              onClick={() => resetQuiz(mistakeMode, mockMinutes)}
+                              className="primary-btn rounded-full px-6 py-2.5 text-[13px] font-bold"
+                            >
+                              Practice Again
+                            </button>
+                          </div>
                         </div>
-                        {user.negMark && (
-                          <div className="text-[13px]" style={{ color: 'var(--text-sub)' }}>
-                            Exam Score: {quizScore * 4 - (quizPool.length - quizScore)} /{' '}
-                            {quizPool.length * 4}
+
+                        {quizHistory.length > 0 && (
+                          <div
+                            className="border-t pt-3.5 space-y-2"
+                            style={{ borderColor: 'var(--glass-border)' }}
+                          >
+                            <div className="font-bold text-[13.5px]">
+                              {isHindi ? 'टेस्ट रिव्यू शीट' : 'Full Test Review'} ({quizHistory.length})
+                            </div>
+                            <div className="space-y-2 max-h-72 scroll-pane pr-1">
+                              {quizHistory.map((row, idx) => (
+                                <div
+                                  key={`${row.mcq.id}-${idx}`}
+                                  className="rounded-2xl p-3 text-left space-y-1 text-[12px]"
+                                  style={{
+                                    background: row.isCorrect
+                                      ? 'rgba(16,185,129,0.1)'
+                                      : 'rgba(244,63,94,0.1)',
+                                    border: `1px solid ${row.isCorrect ? 'rgba(16,185,129,0.35)' : 'rgba(244,63,94,0.35)'}`,
+                                  }}
+                                >
+                                  <div className="font-bold">
+                                    {row.isCorrect ? '✅' : '❌'} Q{idx + 1}. {row.mcq.question}
+                                  </div>
+                                  <div style={{ color: 'var(--text-sub)' }}>
+                                    Your answer:{' '}
+                                    <b>
+                                      {row.mcq.options[row.picked] || String.fromCharCode(65 + row.picked)}
+                                    </b>
+                                    {!row.isCorrect && (
+                                      <>
+                                        {' '}
+                                        · Correct:{' '}
+                                        <b>
+                                          {row.mcq.options[row.correctIndex] ||
+                                            String.fromCharCode(65 + row.correctIndex)}
+                                        </b>
+                                      </>
+                                    )}
+                                  </div>
+                                  {row.explanation && (
+                                    <div className="text-[11.5px]" style={{ color: 'var(--text-dim)' }}>
+                                      {row.explanation}
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
                           </div>
                         )}
-                        <div className="flex flex-wrap justify-center gap-2 pt-1">
-                          <button
-                            onClick={openShareScore}
-                            className="glass-btn rounded-full px-5 py-2.5 text-[13px] font-bold flex items-center gap-1.5"
-                          >
-                            <Share2 className="w-4 h-4" />
-                            Share Score
-                          </button>
-                          <button
-                            onClick={() => resetQuiz(mistakeMode, mockMinutes)}
-                            className="primary-btn rounded-full px-6 py-2.5 text-[13px] font-bold"
-                          >
-                            Practice Again
-                          </button>
-                        </div>
                       </div>
                     ) : (
                       <>
@@ -2447,6 +2616,14 @@ export default function StudySphereApp() {
                         <h3 className="text-[16px] sm:text-[17px] font-bold leading-snug">
                           {quizPool[quizIdx].question}
                         </h3>
+                        {sanitizeHttpsUrl(quizPool[quizIdx].imageUrl || '') && (
+                          <img
+                            src={sanitizeHttpsUrl(quizPool[quizIdx].imageUrl || '')}
+                            alt="Question diagram"
+                            className="max-h-52 rounded-2xl border object-contain bg-white/80"
+                            style={{ borderColor: 'var(--glass-border)' }}
+                          />
+                        )}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           {quizPool[quizIdx].options.map((opt, oi) => {
                             const resolvedCorrect = quizGraded
@@ -2682,6 +2859,34 @@ export default function StudySphereApp() {
                       )}
                     </div>
                   </div>
+
+                  {/* Optional Admin-Controlled Telegram Community Channel */}
+                  {data.settings.telegramEnabled && sanitizeHttpsUrl(data.settings.telegramUrl || '') && (
+                    <a
+                      href={sanitizeHttpsUrl(data.settings.telegramUrl || '')}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="glass rounded-[24px] p-4 flex items-center justify-between gap-3 hover:brightness-105 transition"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className="w-11 h-11 rounded-2xl flex items-center justify-center text-white shrink-0"
+                          style={{ background: 'linear-gradient(135deg,#0284c7,#38bdf8)' }}
+                        >
+                          <Send className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-[14px]">
+                            {isHindi ? 'ऑफ़िशियल Telegram चैनल' : 'Join Telegram Channel'}
+                          </div>
+                          <div className="text-[12px] truncate" style={{ color: 'var(--text-sub)' }}>
+                            {isHindi ? 'रोज़ क्विज़, PDF अलर्ट और अपडेट्स' : 'Daily quizzes, PDF alerts & updates'}
+                          </div>
+                        </div>
+                      </div>
+                      <ExternalLink className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-1)' }} />
+                    </a>
+                  )}
 
                   {/* Admin-Controlled Recommended Books (Affiliate Ready) */}
                   {data.settings.booksEnabled && data.settings.recommendedBooks.length > 0 && (
@@ -2948,8 +3153,31 @@ export default function StudySphereApp() {
               setBugText('');
               setModal('bug');
             }}
+            onReportBrokenPdf={(ch) => {
+              setReportTargetMcq(null);
+              setBugText(`[Broken PDF] ${ch.num}: ${ch.title} (${ch.classLevel} · ${ch.board}) — `);
+              setModal('bug');
+            }}
             onAnswerMcq={handleAnswerMcq}
             onToast={toast}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Global Instant Search Overlay */}
+      <AnimatePresence>
+        {showGlobalSearch && (
+          <GlobalSearchModal
+            data={data}
+            isHindi={isHindi}
+            onClose={() => setShowGlobalSearch(false)}
+            onOpenChapter={(chId) => openChapter(chId)}
+            onOpenQuiz={() => goTab(2)}
+            onOpenFlashcards={() => {
+              setFlashIdx(0);
+              setFlashFlipped(false);
+              setModal('flash');
+            }}
           />
         )}
       </AnimatePresence>

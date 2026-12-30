@@ -7,13 +7,19 @@ interface WeeklyChartProps {
   studyDays?: string[];
   weeklyMinutes?: Record<string, number>;
   streak: number;
+  dailyGoalMin?: number;
+  onChangeGoal?: (mins: number) => void;
   isHindi: boolean;
 }
+
+const GOAL_STEPS = [15, 30, 45, 60];
 
 export default function WeeklyChart({
   studyDays = [],
   weeklyMinutes = {},
   streak,
+  dailyGoalMin = 30,
+  onChangeGoal,
   isHindi,
 }: WeeklyChartProps) {
   const days = getLast7DayKeys();
@@ -21,18 +27,70 @@ export default function WeeklyChart({
   const values = days.map((d) => Math.max(0, Number(weeklyMinutes[d] || 0)));
   const maxVal = Math.max(20, ...values);
   const totalMin = values.reduce((a, b) => a + b, 0);
+  const todayMin = Math.max(0, Number(weeklyMinutes[today] || 0));
+  const goalPct = Math.min(100, Math.round((todayMin / Math.max(1, dailyGoalMin)) * 100));
+  const ringR = 20;
+  const ringC = 2 * Math.PI * ringR;
+  const ringOffset = ringC - (goalPct / 100) * ringC;
+
+  const cycleGoal = () => {
+    if (!onChangeGoal) return;
+    const idx = GOAL_STEPS.indexOf(dailyGoalMin);
+    onChangeGoal(GOAL_STEPS[(idx + 1) % GOAL_STEPS.length]);
+  };
 
   return (
     <div className="glass rounded-[24px] p-4 sm:p-5 space-y-3.5">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="font-bold text-[15px]">{isHindi ? 'साप्ताहिक प्रगति' : 'Weekly Activity'}</h2>
-          <p className="text-[12px] tabular-nums" style={{ color: 'var(--text-dim)' }}>
-            {totalMin} min {isHindi ? 'पिछले 7 दिन' : 'last 7 days'}
-          </p>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={cycleGoal}
+            title={isHindi ? 'डेली टारगेट बदलें' : 'Tap to change daily goal'}
+            className="relative w-12 h-12 shrink-0 flex items-center justify-center cursor-pointer"
+          >
+            <svg viewBox="0 0 48 48" className="w-12 h-12 -rotate-90" aria-label="Daily study goal ring">
+              <circle
+                cx="24"
+                cy="24"
+                r={ringR}
+                fill="none"
+                stroke="rgba(148,163,184,0.22)"
+                strokeWidth="4.5"
+              />
+              <circle
+                cx="24"
+                cy="24"
+                r={ringR}
+                fill="none"
+                stroke="url(#ssRingGrad)"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+                strokeDasharray={ringC}
+                strokeDashoffset={ringOffset}
+              />
+              <defs>
+                <linearGradient id="ssRingGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#0ea5e9" />
+                  <stop offset="100%" stopColor="#10b981" />
+                </linearGradient>
+              </defs>
+            </svg>
+            <span className="absolute text-[10.5px] font-extrabold tabular-nums">{goalPct}%</span>
+          </button>
+          <div className="min-w-0">
+            <h2 className="font-bold text-[15px] leading-tight">
+              {isHindi ? 'साप्ताहिक प्रगति' : 'Weekly Activity'}
+            </h2>
+            <p className="text-[11.5px] tabular-nums truncate" style={{ color: 'var(--text-dim)' }}>
+              {isHindi
+                ? `आज: ${todayMin}/${dailyGoalMin}m · 7 दिन: ${totalMin}m`
+                : `Today: ${todayMin}/${dailyGoalMin}m · 7d: ${totalMin}m`}
+            </p>
+          </div>
         </div>
         <span
-          className="px-2.5 py-1 rounded-full text-[12px] font-bold flex items-center gap-1 tabular-nums"
+          className="px-2.5 py-1 rounded-full text-[12px] font-bold flex items-center gap-1 tabular-nums shrink-0"
           style={{ background: 'rgba(245,158,11,0.14)', color: 'var(--accent-3)' }}
         >
           <Flame className="w-3.5 h-3.5" />

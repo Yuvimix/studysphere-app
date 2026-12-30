@@ -272,6 +272,41 @@ export function toYouTubeEmbedUrl(raw: string): string {
   }
 }
 
+export function extractGoogleDriveFileId(raw: string): string {
+  const safe = sanitizeHttpsUrl(raw);
+  if (!safe) return '';
+  try {
+    const u = new URL(safe);
+    if (!u.hostname.includes('drive.google.com')) return '';
+    const pathMatch = u.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/);
+    if (pathMatch?.[1]) return pathMatch[1];
+    const idParam = u.searchParams.get('id');
+    if (idParam && /^[a-zA-Z0-9_-]{10,}$/.test(idParam)) return idParam;
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+export function toPdfPreviewUrl(raw: string): string {
+  const safe = sanitizeHttpsUrl(raw);
+  if (!safe) return '';
+  const driveId = extractGoogleDriveFileId(safe);
+  if (driveId) return `https://drive.google.com/file/d/${driveId}/preview`;
+  if (/\.pdf(\?.*)?$/i.test(safe)) {
+    return `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(safe)}`;
+  }
+  return safe;
+}
+
+export function toPdfDownloadUrl(raw: string): string {
+  const safe = sanitizeHttpsUrl(raw);
+  if (!safe) return '';
+  const driveId = extractGoogleDriveFileId(safe);
+  if (driveId) return `https://drive.google.com/uc?export=download&id=${driveId}`;
+  return safe;
+}
+
 export function daysUntil(dateStr: string): number {
   const target = new Date(`${dateStr}T00:00:00`);
   if (Number.isNaN(target.getTime())) return 0;

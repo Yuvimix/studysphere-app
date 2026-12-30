@@ -162,6 +162,8 @@ export async function fetchRemoteContent(isAdmin: boolean): Promise<Partial<AppD
       summary: c.summary || '',
       formulas: Array.isArray(c.formulas) ? c.formulas : [],
       pdfUrl: c.pdf_url || '',
+      formulaPdfUrl: c.formula_pdf_url || '',
+      imageUrl: c.image_url || '',
       videoTitle: c.video_title || '',
       videoUrl: c.video_url || '',
       audioTitle: c.audio_title || '',
@@ -186,6 +188,7 @@ export async function fetchRemoteContent(isAdmin: boolean): Promise<Partial<AppD
       language: m.language === 'hi' ? 'hi' : 'en',
       difficulty: m.difficulty === 'easy' || m.difficulty === 'hard' ? m.difficulty : 'medium',
       question: m.question,
+      imageUrl: m.image_url || '',
       options: (Array.isArray(m.options) && m.options.length === 4 ? m.options : ['', '', '', '']) as [
         string,
         string,
@@ -216,6 +219,7 @@ export async function fetchRemoteContent(isAdmin: boolean): Promise<Partial<AppD
         language: m.language === 'hi' ? 'hi' : 'en',
         difficulty: m.difficulty === 'easy' || m.difficulty === 'hard' ? m.difficulty : 'medium',
         question: m.question,
+        imageUrl: m.image_url || '',
         options: (Array.isArray(m.options) && m.options.length === 4 ? m.options : ['', '', '', '']) as [
           string,
           string,
@@ -268,8 +272,10 @@ export async function fetchRemoteContent(isAdmin: boolean): Promise<Partial<AppD
       booksEnabled: Boolean(st.books_enabled),
       recommendedBooks: Array.isArray(st.recommended_books) ? st.recommended_books : [],
       proBannerEnabled: st.pro_banner_enabled !== false,
-      proBannerTitle: st.pro_banner_title || 'StudySphere Pro (Optional · Phase 2)',
+      proBannerTitle: st.pro_banner_title || 'StudySphere Plus',
       proBannerDesc: st.pro_banner_desc || 'Core notes, PDFs, MCQs & XP stay 100% free.',
+      telegramEnabled: Boolean(st.telegram_enabled),
+      telegramUrl: st.telegram_url || '',
     } as AppSettings;
   }
 
@@ -489,7 +495,7 @@ export async function deleteSubjectRemote(id: string): Promise<string | null> {
 export async function upsertChapterRemote(c: Chapter): Promise<string | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
-  const { error } = await sb.from('chapters').upsert({
+  const base = {
     id: c.id,
     subject_id: c.subjectId,
     board: c.board,
@@ -510,14 +516,23 @@ export async function upsertChapterRemote(c: Chapter): Promise<string | null> {
     audio_url: c.audioUrl,
     audio_length: c.audioLength,
     published: c.published !== false,
+  };
+  const { error } = await sb.from('chapters').upsert({
+    ...base,
+    formula_pdf_url: c.formulaPdfUrl || '',
+    image_url: c.imageUrl || '',
   });
+  if (error && (error.message.includes('formula_pdf_url') || error.message.includes('image_url'))) {
+    const fb = await sb.from('chapters').upsert(base);
+    return fb.error ? fb.error.message : null;
+  }
   return error ? error.message : null;
 }
 
 export async function upsertChaptersBatchRemote(chapters: Chapter[]): Promise<string | null> {
   const sb = getSupabaseClient();
   if (!sb || chapters.length === 0) return null;
-  const rows = chapters.map((c) => ({
+  const rowsBase = chapters.map((c) => ({
     id: c.id,
     subject_id: c.subjectId,
     board: c.board,
@@ -539,7 +554,7 @@ export async function upsertChaptersBatchRemote(chapters: Chapter[]): Promise<st
     audio_length: c.audioLength,
     published: c.published !== false,
   }));
-  const { error } = await sb.from('chapters').upsert(rows);
+  const { error } = await sb.from('chapters').upsert(rowsBase);
   return error ? error.message : null;
 }
 
@@ -553,7 +568,7 @@ export async function deleteChapterRemote(id: string): Promise<string | null> {
 export async function insertMcqsRemote(items: McqItem[]): Promise<string | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
-  const rows = items.map((m) => ({
+  const baseRows = items.map((m) => ({
     id: m.id,
     subject_id: m.subjectId,
     chapter_id: m.chapterId || null,
@@ -570,7 +585,15 @@ export async function insertMcqsRemote(items: McqItem[]): Promise<string | null>
     explanation: m.explanation,
     published: m.published !== false,
   }));
-  const { error } = await sb.from('mcqs').upsert(rows);
+  const rowsWithImg = items.map((m, i) => ({
+    ...baseRows[i],
+    image_url: m.imageUrl || '',
+  }));
+  const { error } = await sb.from('mcqs').upsert(rowsWithImg);
+  if (error?.message.includes('image_url')) {
+    const fb = await sb.from('mcqs').upsert(baseRows);
+    return fb.error ? fb.error.message : null;
+  }
   return error ? error.message : null;
 }
 
@@ -636,7 +659,7 @@ export async function updateCountdownRemote(cd: ExamCountdown): Promise<string |
 export async function upsertSettingsRemote(st: AppSettings): Promise<string | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
-  const { error } = await sb.from('app_settings').upsert({
+  const base = {
     id: 'global',
     banner_enabled: st.bannerEnabled,
     banner_text: st.bannerText,
@@ -646,7 +669,16 @@ export async function upsertSettingsRemote(st: AppSettings): Promise<string | nu
     pro_banner_enabled: st.proBannerEnabled,
     pro_banner_title: st.proBannerTitle,
     pro_banner_desc: st.proBannerDesc,
+  };
+  const { error } = await sb.from('app_settings').upsert({
+    ...base,
+    telegram_enabled: Boolean(st.telegramEnabled),
+    telegram_url: st.telegramUrl || '',
   });
+  if (error && (error.message.includes('telegram_enabled') || error.message.includes('telegram_url'))) {
+    const fb = await sb.from('app_settings').upsert(base);
+    return fb.error ? fb.error.message : null;
+  }
   return error ? error.message : null;
 }
 

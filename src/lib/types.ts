@@ -35,6 +35,8 @@ export interface Chapter {
   summary: string;
   formulas: string[];
   pdfUrl: string;
+  formulaPdfUrl?: string;
+  imageUrl?: string;
   videoTitle: string;
   videoUrl: string;
   audioTitle: string;
@@ -55,6 +57,7 @@ export interface McqItem {
   language: LangMode;
   difficulty: 'easy' | 'medium' | 'hard';
   question: string;
+  imageUrl?: string;
   options: [string, string, string, string];
   correctIndex: number; // -1 when fetched from public_mcqs (graded server-side)
   explanation: string;
@@ -112,6 +115,8 @@ export interface AppSettings {
   proBannerEnabled: boolean;
   proBannerTitle: string;
   proBannerDesc: string;
+  telegramEnabled?: boolean;
+  telegramUrl?: string;
 }
 
 export interface SuspiciousFlag {
@@ -167,6 +172,7 @@ export interface UserState {
   lastStudyDate?: string;
   studyDays?: string[];
   weeklyMinutes?: Record<string, number>;
+  dailyGoalMin?: number;
   lastChapterId?: string;
   xp: number;
   streak: number;

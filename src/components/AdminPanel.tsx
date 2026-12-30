@@ -150,6 +150,8 @@ export default function AdminPanel({
   const [chSummary, setChSummary] = useState('');
   const [chFormulas, setChFormulas] = useState('');
   const [chPdf, setChPdf] = useState('');
+  const [chFormulaPdf, setChFormulaPdf] = useState('');
+  const [chImage, setChImage] = useState('');
   const [chVideo, setChVideo] = useState('');
   const [chAudio, setChAudio] = useState('');
   const [chPublished, setChPublished] = useState(true);
@@ -157,6 +159,7 @@ export default function AdminPanel({
   // MCQ form
   const [editingMcqId, setEditingMcqId] = useState<string | null>(null);
   const [mcqQ, setMcqQ] = useState('');
+  const [mcqImage, setMcqImage] = useState('');
   const [opts, setOpts] = useState<[string, string, string, string]>(['', '', '', '']);
   const [correct, setCorrect] = useState(0);
   const [mcqExp, setMcqExp] = useState('');
@@ -180,7 +183,7 @@ export default function AdminPanel({
   const [cdId, setCdId] = useState(data.countdowns[0]?.id || 'jee');
   const [cdDate, setCdDate] = useState(data.countdowns[0]?.targetDate || '2027-01-24');
 
-  // Settings (Notice banner, Recommended books, Pro banner)
+  // Settings (Notice banner, Recommended books, Pro banner, Telegram)
   const [bannerEnabled, setBannerEnabled] = useState(data.settings.bannerEnabled);
   const [bannerText, setBannerText] = useState(data.settings.bannerText);
   const [bannerType, setBannerType] = useState<'info' | 'warning' | 'success'>(data.settings.bannerType);
@@ -191,6 +194,8 @@ export default function AdminPanel({
   const [proEnabled, setProEnabled] = useState(data.settings.proBannerEnabled);
   const [proTitle, setProTitle] = useState(data.settings.proBannerTitle);
   const [proDesc, setProDesc] = useState(data.settings.proBannerDesc);
+  const [tgEnabled, setTgEnabled] = useState(Boolean(data.settings.telegramEnabled));
+  const [tgUrl, setTgUrl] = useState(data.settings.telegramUrl || '');
 
   // Inbox filter
   const [inboxFilter, setInboxFilter] = useState<'all' | 'bug' | 'question' | 'chapter_request'>('all');
@@ -462,6 +467,8 @@ export default function AdminPanel({
         .map((x) => x.trim())
         .filter(Boolean),
       pdfUrl: sanitizeHttpsUrl(chPdf),
+      formulaPdfUrl: sanitizeHttpsUrl(chFormulaPdf),
+      imageUrl: sanitizeHttpsUrl(chImage),
       videoTitle: `${chTitle.trim()} Video Lecture`,
       videoUrl: sanitizeHttpsUrl(chVideo),
       audioTitle: `${chTitle.trim()} Audio Recap`,
@@ -476,6 +483,8 @@ export default function AdminPanel({
     setChSummary('');
     setChFormulas('');
     setChPdf('');
+    setChFormulaPdf('');
+    setChImage('');
     setChVideo('');
     setChAudio('');
     setChPublished(true);
@@ -501,6 +510,7 @@ export default function AdminPanel({
         language: mcqLang,
         difficulty: mcqDiff,
         question: mcqQ.trim(),
+        imageUrl: sanitizeHttpsUrl(mcqImage),
         options: [opts[0].trim(), opts[1].trim(), opts[2].trim(), opts[3].trim()],
         correctIndex: correct,
         explanation: mcqExp.trim() || 'Verified explanation added by Admin.',
@@ -508,6 +518,7 @@ export default function AdminPanel({
     ]);
     setEditingMcqId(null);
     setMcqQ('');
+    setMcqImage('');
     setOpts(['', '', '', '']);
     setMcqExp('');
     setMcqPublished(true);
@@ -521,8 +532,10 @@ export default function AdminPanel({
       bannerType,
       booksEnabled,
       proBannerEnabled: proEnabled,
-      proBannerTitle: proTitle.trim() || 'StudySphere Pro',
+      proBannerTitle: proTitle.trim() || 'StudySphere Plus',
       proBannerDesc: proDesc.trim(),
+      telegramEnabled: tgEnabled,
+      telegramUrl: sanitizeHttpsUrl(tgUrl),
     });
   };
 
@@ -1194,7 +1207,19 @@ export default function AdminPanel({
                       <input
                         value={chPdf}
                         onChange={(e) => setChPdf(e.target.value)}
-                        placeholder="NCERT / Drive PDF link (https://)"
+                        placeholder="Notes PDF link — Google Drive / NCERT (https://)"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                      />
+                      <input
+                        value={chFormulaPdf}
+                        onChange={(e) => setChFormulaPdf(e.target.value)}
+                        placeholder="Formula Sheet PDF link (optional https://)"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                      />
+                      <input
+                        value={chImage}
+                        onChange={(e) => setChImage(e.target.value)}
+                        placeholder="Chapter diagram image link (optional https://)"
                         className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
                       />
                       <input
@@ -1227,6 +1252,8 @@ export default function AdminPanel({
                               setChSummary('');
                               setChFormulas('');
                               setChPdf('');
+                              setChFormulaPdf('');
+                              setChImage('');
                               setChVideo('');
                               setChAudio('');
                             }}
@@ -1289,6 +1316,8 @@ export default function AdminPanel({
                                   setChSummary(c.summary);
                                   setChFormulas(c.formulas.join('\n'));
                                   setChPdf(c.pdfUrl);
+                                  setChFormulaPdf(c.formulaPdfUrl || '');
+                                  setChImage(c.imageUrl || '');
                                   setChVideo(c.videoUrl);
                                   setChAudio(c.audioUrl);
                                   setChPublished(c.published !== false);
@@ -1403,6 +1432,12 @@ export default function AdminPanel({
                         </select>
                       </div>
                       <input
+                        value={mcqImage}
+                        onChange={(e) => setMcqImage(e.target.value)}
+                        placeholder="Diagram image link (optional https://)"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                      />
+                      <input
                         value={mcqExp}
                         onChange={(e) => setMcqExp(e.target.value)}
                         placeholder="Short explanation"
@@ -1511,6 +1546,7 @@ export default function AdminPanel({
                                   setExamFocus(m.examFocus);
                                   setTag(m.tag || 'Standard');
                                   setMcqQ(m.question);
+                                  setMcqImage(m.imageUrl || '');
                                   setOpts(m.options);
                                   setCorrect(Math.max(0, m.correctIndex));
                                   setMcqExp(m.explanation);
@@ -1869,6 +1905,20 @@ export default function AdminPanel({
                         value={proDesc}
                         onChange={(e) => setProDesc(e.target.value)}
                         placeholder="Pro Card Description"
+                        className="glass-input w-full rounded-xl px-3 py-1.5 text-[12px]"
+                      />
+                      <label className="flex items-center gap-2 text-[12.5px] font-semibold pt-1">
+                        <input
+                          type="checkbox"
+                          checked={tgEnabled}
+                          onChange={(e) => setTgEnabled(e.target.checked)}
+                        />
+                        Show Join Telegram Channel button in Profile
+                      </label>
+                      <input
+                        value={tgUrl}
+                        onChange={(e) => setTgUrl(e.target.value)}
+                        placeholder="https://t.me/your_channel"
                         className="glass-input w-full rounded-xl px-3 py-1.5 text-[12px]"
                       />
                     </div>
