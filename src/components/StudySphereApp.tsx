@@ -27,6 +27,7 @@ import {
   syncProfilePrefs,
   updateCountdownRemote,
   upsertChapterRemote,
+  upsertChaptersBatchRemote,
   upsertSettingsRemote,
   upsertSubjectRemote,
 } from '@/lib/cloud';
@@ -54,6 +55,7 @@ import {
   countdownMatchesTrack,
   daysUntil,
   downloadTextFile,
+  formatShortTrack,
   getLevelInfo,
   getSyllabusStatus,
   getTodayKey,
@@ -70,6 +72,7 @@ import {
   Bookmark,
   Bug,
   CalendarClock,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -105,7 +108,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AdminPanel from './AdminPanel';
 import ChapterReader from './ChapterReader';
 import MathText from './MathText';
-import { ChapterRequestModal, ProfileSetupModal, ShareCardModal } from './ProfileModals';
+import { ChapterRequestModal, ProfileSetupModal, QuickTrackModal, ShareCardModal } from './ProfileModals';
 import SubjectIcon from './SubjectIcon';
 import WeeklyChart from './WeeklyChart';
 
@@ -127,6 +130,7 @@ type ModalKind =
   | 'none'
   | 'onboarding'
   | 'editProfile'
+  | 'quickTrack'
   | 'auth'
   | 'bug'
   | 'chapterReq'
@@ -1366,11 +1370,14 @@ export default function StudySphereApp() {
               <Layers className="w-4 h-4" />
             </div>
             <button
-              onClick={() => setModal('editProfile')}
+              onClick={() => setModal('quickTrack')}
               className="glass-btn rounded-full px-3 min-h-[38px] text-[12px] font-semibold flex items-center gap-1.5 truncate max-w-[230px] sm:max-w-[330px]"
             >
               <span>{user.avatar || '🎓'}</span>
-              <span className="truncate">{trackLabel}</span>
+              <span className="truncate">
+                {formatShortTrack(user.selectedClass, user.selectedBoard, user.selectedStream)}
+              </span>
+              <ChevronDown className="w-3.5 h-3.5 opacity-60 shrink-0" />
             </button>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -2908,6 +2915,19 @@ export default function StudySphereApp() {
               }
               toast(`Saved ${ch.title}`);
             }}
+            onAddChaptersBatch={async (batch: Chapter[]) => {
+              if (batch.length === 0) return;
+              setData((d) => {
+                const map = new Map(d.chapters.map((c) => [c.id, c]));
+                for (const ch of batch) map.set(ch.id, ch);
+                return { ...d, chapters: Array.from(map.values()) };
+              });
+              if (isSupabaseConfigured) {
+                const err = await upsertChaptersBatchRemote(batch);
+                if (err) return toast(`Cloud sync failed: ${err}`);
+              }
+              toast(`Loaded ${batch.length} chapters as drafts!`);
+            }}
             onDeleteChapter={async (id) => {
               setData((d) => ({ ...d, chapters: d.chapters.filter((c) => c.id !== id) }));
               if (isSupabaseConfigured) {
@@ -3141,6 +3161,7 @@ export default function StudySphereApp() {
                         selected_board: patch.selectedBoard,
                         selected_stream: patch.selectedStream || '',
                         selected_exam: patch.selectedExam,
+                        lang: patch.lang || user.lang,
                         onboarding_done: true,
                       });
                     }
@@ -3149,6 +3170,27 @@ export default function StudySphereApp() {
                   }}
                   onChangePassword={handleChangePassword}
                   onToast={toast}
+                />
+              )}
+
+              {modal === 'quickTrack' && (
+                <QuickTrackModal
+                  user={user}
+                  onClose={() => setModal('none')}
+                  onOpenFullProfile={() => setModal('editProfile')}
+                  onApply={async (patch) => {
+                    setUser((u) => ({ ...u, ...patch }));
+                    if (sessionUserId) {
+                      await syncProfilePrefs(sessionUserId, {
+                        selected_class: patch.selectedClass,
+                        selected_board: patch.selectedBoard,
+                        selected_stream: patch.selectedStream || '',
+                        selected_exam: patch.selectedExam,
+                        lang: patch.lang || user.lang,
+                      });
+                    }
+                    toast('Track updated!');
+                  }}
                 />
               )}
 

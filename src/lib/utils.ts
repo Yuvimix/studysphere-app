@@ -16,7 +16,7 @@ export const ADMIN_EMAIL = (process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'dcironmangam
 export const BOARDS = ['UP Board', 'CBSE'] as const;
 export const CLASSES = ['Class 9', 'Class 10', 'Class 11', 'Class 12', 'Dropper'] as const;
 export const STREAMS = ['PCM', 'PCB', 'PCMB', 'Commerce', 'Arts'] as const;
-export const EXAMS = ['Boards', 'JEE', 'NEET'] as const;
+export const EXAMS = ['Boards', 'JEE', 'NEET', 'CUET'] as const;
 export const CONTENT_TAGS: ContentTag[] = ['Standard', 'PYQ', 'Board', 'Important'];
 export const AVATARS = ['🎓', '🚀', '⚡', '📚', '🧠', '🔬', '🌟', '🦉', '🔥', '🎯'] as const;
 
@@ -26,13 +26,62 @@ export function isSeniorClass(cls: string): boolean {
   return cls === 'Class 11' || cls === 'Class 12' || cls === 'Dropper';
 }
 
+export function getStreamsForClass(cls: string): readonly string[] {
+  if (!isSeniorClass(cls)) return [];
+  if (cls === 'Dropper') return ['PCM', 'PCB', 'PCMB'];
+  return STREAMS;
+}
+
 export function getExamsForTrack(cls: string, stream?: string): readonly string[] {
-  if (!isSeniorClass(cls)) return ['Boards'];
-  if (stream === 'PCM') return ['Boards', 'JEE'];
-  if (stream === 'PCB') return ['Boards', 'NEET'];
-  if (stream === 'PCMB') return ['Boards', 'JEE', 'NEET'];
-  if (stream === 'Commerce' || stream === 'Arts') return ['Boards'];
+  if (cls && cls !== 'All' && !isSeniorClass(cls)) return ['Boards'];
+  if (cls === 'Dropper') {
+    if (stream === 'PCM') return ['JEE', 'CUET', 'Boards'];
+    if (stream === 'PCB') return ['NEET', 'CUET', 'Boards'];
+    return ['JEE', 'NEET', 'CUET', 'Boards'];
+  }
+  if (stream === 'PCM') return ['Boards', 'JEE', 'CUET'];
+  if (stream === 'PCB') return ['Boards', 'NEET', 'CUET'];
+  if (stream === 'PCMB') return ['Boards', 'JEE', 'NEET', 'CUET'];
+  if (stream === 'Commerce' || stream === 'Arts') return ['Boards', 'CUET'];
   return EXAMS;
+}
+
+export function formatShortTrack(cls: string, board: string, stream?: string): string {
+  const shortCls =
+    cls === 'Dropper' ? 'Drop' : cls.replace('Class ', '') + (cls.startsWith('Class ') ? 'th' : '');
+  const shortBoard = board === 'UP Board' ? 'UP' : board;
+  const parts = [shortCls, shortBoard];
+  if (isSeniorClass(cls) && stream) parts.push(stream);
+  return parts.join(' · ');
+}
+
+export function getSubjectsForAdminTarget(
+  subjects: Subject[],
+  board: string,
+  cls: string,
+  stream?: string,
+): Subject[] {
+  return subjects.filter((s) => {
+    if (board && board !== 'All' && s.boards && s.boards.length > 0 && !s.boards.includes(board)) {
+      return false;
+    }
+    if (cls && cls !== 'All' && s.classes && s.classes.length > 0 && !s.classes.includes(cls)) {
+      return false;
+    }
+    if (
+      cls &&
+      cls !== 'All' &&
+      isSeniorClass(cls) &&
+      stream &&
+      stream !== 'All' &&
+      s.streams &&
+      s.streams.length > 0 &&
+      !s.streams.includes(stream)
+    ) {
+      return false;
+    }
+    return true;
+  });
 }
 
 export function validateNickname(raw: string): { valid: boolean; value: string; error?: string } {
@@ -91,7 +140,15 @@ export function chapterMatchesTrack(
     if (ch.stream === 'PCMB' && (stream === 'PCM' || stream === 'PCB')) return true;
     return false;
   }
-  if (exam && exam !== 'Boards' && ch.examFocus && ch.examFocus !== 'Boards' && ch.examFocus !== exam) {
+  if (
+    exam &&
+    exam !== 'Boards' &&
+    exam !== 'CUET' &&
+    ch.examFocus &&
+    ch.examFocus !== 'Boards' &&
+    ch.examFocus !== 'All' &&
+    ch.examFocus !== exam
+  ) {
     return false;
   }
   return true;

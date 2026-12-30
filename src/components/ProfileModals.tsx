@@ -1,17 +1,17 @@
 'use client';
 
-import type { UserState } from '@/lib/types';
+import type { LangMode, UserState } from '@/lib/types';
 import {
   AVATARS,
   BOARDS,
   CLASSES,
-  STREAMS,
   buildWhatsAppShareUrl,
   getExamsForTrack,
+  getStreamsForClass,
   isSeniorClass,
   validateNickname,
 } from '@/lib/utils';
-import { Copy, KeyRound, Send, Share2, X } from 'lucide-react';
+import { Copy, KeyRound, Send, Share2, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 interface ProfileSetupModalProps {
@@ -39,6 +39,7 @@ export function ProfileSetupModal({
   const [board, setBoard] = useState(user.selectedBoard || 'CBSE');
   const [stream, setStream] = useState(user.selectedStream || 'PCM');
   const [exam, setExam] = useState(user.selectedExam || 'Boards');
+  const [lang, setLang] = useState<LangMode>(user.lang || 'en');
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -46,7 +47,15 @@ export function ProfileSetupModal({
   const [passBusy, setPassBusy] = useState(false);
   const [passMsg, setPassMsg] = useState('');
 
-  const availableExams = getExamsForTrack(cls, isSeniorClass(cls) ? stream : '');
+  const availableStreams = getStreamsForClass(cls);
+  const effectiveStream = availableStreams.length > 0 ? stream : '';
+  const availableExams = getExamsForTrack(cls, effectiveStream);
+
+  useEffect(() => {
+    if (availableStreams.length > 0 && !availableStreams.includes(stream)) {
+      setStream(availableStreams[0]);
+    }
+  }, [availableStreams, stream]);
 
   useEffect(() => {
     if (!availableExams.includes(exam)) {
@@ -68,8 +77,9 @@ export function ProfileSetupModal({
       avatar,
       selectedClass: cls,
       selectedBoard: board,
-      selectedStream: isSeniorClass(cls) ? stream : '',
+      selectedStream: availableStreams.length > 0 ? stream : '',
       selectedExam: exam,
+      lang,
       onboardingDone: true,
     });
     setSaving(false);
@@ -199,44 +209,78 @@ export function ProfileSetupModal({
           </div>
         </div>
 
-        {/* Board */}
-        <div>
-          <div
-            className="text-[11px] font-bold uppercase tracking-wider mb-1.5"
-            style={{ color: 'var(--text-dim)' }}
-          >
-            Board
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            {BOARDS.map((b) => (
-              <button
-                key={b}
-                type="button"
-                onClick={() => setBoard(b)}
-                className="glass-btn rounded-2xl min-h-[40px] px-3 text-[12.5px] font-semibold"
-                style={
-                  board === b
-                    ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
-                    : undefined
-                }
-              >
-                {b}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Stream */}
-        {isSeniorClass(cls) && (
+        {/* Board & Medium */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <div
               className="text-[11px] font-bold uppercase tracking-wider mb-1.5"
               style={{ color: 'var(--text-dim)' }}
             >
-              Stream
+              Board
             </div>
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-              {STREAMS.map((st) => (
+            <div className="grid grid-cols-2 gap-1.5">
+              {BOARDS.map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => setBoard(b)}
+                  className="glass-btn rounded-2xl min-h-[40px] px-2 text-[12px] font-semibold"
+                  style={
+                    board === b
+                      ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
+                      : undefined
+                  }
+                >
+                  {b}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <div
+              className="text-[11px] font-bold uppercase tracking-wider mb-1.5"
+              style={{ color: 'var(--text-dim)' }}
+            >
+              Medium
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  { id: 'en', label: 'English' },
+                  { id: 'hi', label: 'हिन्दी' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setLang(m.id)}
+                  className="glass-btn rounded-2xl min-h-[40px] px-2 text-[12px] font-semibold"
+                  style={
+                    lang === m.id
+                      ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
+                      : undefined
+                  }
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Stream (Class 11, 12 & Dropper only) */}
+        {availableStreams.length > 0 && (
+          <div>
+            <div
+              className="text-[11px] font-bold uppercase tracking-wider mb-1.5"
+              style={{ color: 'var(--text-dim)' }}
+            >
+              Stream {cls === 'Dropper' ? '(Science)' : ''}
+            </div>
+            <div
+              className={`grid gap-1.5 ${availableStreams.length === 3 ? 'grid-cols-3' : 'grid-cols-3 sm:grid-cols-5'}`}
+            >
+              {availableStreams.map((st) => (
                 <button
                   key={st}
                   type="button"
@@ -255,7 +299,7 @@ export function ProfileSetupModal({
           </div>
         )}
 
-        {/* Exam Focus */}
+        {/* Exam Focus (auto-filtered by Class & Stream) */}
         <div>
           <div
             className="text-[11px] font-bold uppercase tracking-wider mb-1.5"
@@ -263,7 +307,9 @@ export function ProfileSetupModal({
           >
             Exam Focus
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div
+            className={`grid gap-2 ${availableExams.length >= 4 ? 'grid-cols-2 sm:grid-cols-4' : availableExams.length === 3 ? 'grid-cols-3' : availableExams.length === 2 ? 'grid-cols-2' : 'grid-cols-1'}`}
+          >
             {availableExams.map((ex) => (
               <button
                 key={ex}
@@ -313,9 +359,17 @@ export function ProfileSetupModal({
 
       {/* Sticky Footer Action Bar — never clipped! */}
       <div
-        className="sticky bottom-0 px-5 pt-3 pb-4 shrink-0 border-t safe-bottom"
+        className="sticky bottom-0 px-5 pt-2.5 pb-4 shrink-0 border-t safe-bottom space-y-2"
         style={{ borderColor: 'var(--glass-border)', background: 'var(--glass-strong)' }}
       >
+        <div
+          className="text-center text-[11.5px] font-semibold truncate"
+          style={{ color: 'var(--text-sub)' }}
+        >
+          {cls} · {board}
+          {isSeniorClass(cls) && effectiveStream ? ` · ${effectiveStream}` : ''} · {exam} ·{' '}
+          {lang === 'hi' ? 'हिन्दी' : 'English'}
+        </div>
         <button
           type="submit"
           disabled={saving}
@@ -457,5 +511,230 @@ export function ChapterRequestModal({
         {busy ? 'Sending...' : 'Send Request'}
       </button>
     </form>
+  );
+}
+
+export function QuickTrackModal({
+  user,
+  onClose,
+  onApply,
+  onOpenFullProfile,
+}: {
+  user: UserState;
+  onClose: () => void;
+  onApply: (patch: Partial<UserState>) => Promise<void> | void;
+  onOpenFullProfile: () => void;
+}) {
+  const [cls, setCls] = useState(user.selectedClass || 'Class 12');
+  const [board, setBoard] = useState(user.selectedBoard || 'CBSE');
+  const [stream, setStream] = useState(user.selectedStream || 'PCM');
+  const [exam, setExam] = useState(user.selectedExam || 'Boards');
+  const [lang, setLang] = useState<LangMode>(user.lang || 'en');
+  const [saving, setSaving] = useState(false);
+
+  const availableStreams = getStreamsForClass(cls);
+  const effectiveStream = availableStreams.length > 0 ? stream : '';
+  const availableExams = getExamsForTrack(cls, effectiveStream);
+
+  useEffect(() => {
+    if (availableStreams.length > 0 && !availableStreams.includes(stream)) {
+      setStream(availableStreams[0]);
+    }
+  }, [availableStreams, stream]);
+
+  useEffect(() => {
+    if (!availableExams.includes(exam)) {
+      setExam(availableExams[0] || 'Boards');
+    }
+  }, [availableExams, exam]);
+
+  const handleApply = async () => {
+    setSaving(true);
+    await onApply({
+      selectedClass: cls,
+      selectedBoard: board,
+      selectedStream: effectiveStream,
+      selectedExam: exam,
+      lang,
+    });
+    setSaving(false);
+    onClose();
+  };
+
+  return (
+    <div className="space-y-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <SlidersHorizontal className="w-4 h-4" style={{ color: 'var(--accent-1)' }} />
+          <h3 className="font-bold text-[16px]">Quick Switch Track</h3>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="glass-btn w-8 h-8 rounded-full flex items-center justify-center"
+          aria-label="Close"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div>
+        <div
+          className="text-[10.5px] font-bold uppercase tracking-wider mb-1.5"
+          style={{ color: 'var(--text-dim)' }}
+        >
+          Class
+        </div>
+        <div className="grid grid-cols-3 gap-1.5">
+          {CLASSES.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => setCls(c)}
+              className="glass-btn rounded-xl min-h-[38px] text-[12px] font-semibold"
+              style={
+                cls === c
+                  ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
+                  : undefined
+              }
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2.5">
+        <div>
+          <div
+            className="text-[10.5px] font-bold uppercase tracking-wider mb-1.5"
+            style={{ color: 'var(--text-dim)' }}
+          >
+            Board
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {BOARDS.map((b) => (
+              <button
+                key={b}
+                type="button"
+                onClick={() => setBoard(b)}
+                className="glass-btn rounded-xl min-h-[38px] px-1.5 text-[11.5px] font-semibold"
+                style={
+                  board === b
+                    ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
+                    : undefined
+                }
+              >
+                {b === 'UP Board' ? 'UP' : b}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <div
+            className="text-[10.5px] font-bold uppercase tracking-wider mb-1.5"
+            style={{ color: 'var(--text-dim)' }}
+          >
+            Medium
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {(
+              [
+                { id: 'en', label: 'EN' },
+                { id: 'hi', label: 'हिं' },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setLang(m.id)}
+                className="glass-btn rounded-xl min-h-[38px] text-[12px] font-semibold"
+                style={
+                  lang === m.id
+                    ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
+                    : undefined
+                }
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {availableStreams.length > 0 && (
+        <div>
+          <div
+            className="text-[10.5px] font-bold uppercase tracking-wider mb-1.5"
+            style={{ color: 'var(--text-dim)' }}
+          >
+            Stream
+          </div>
+          <div className={`grid gap-1.5 ${availableStreams.length === 3 ? 'grid-cols-3' : 'grid-cols-5'}`}>
+            {availableStreams.map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStream(st)}
+                className="glass-btn rounded-xl min-h-[38px] px-1 text-[11.5px] font-semibold"
+                style={
+                  stream === st
+                    ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
+                    : undefined
+                }
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div>
+        <div
+          className="text-[10.5px] font-bold uppercase tracking-wider mb-1.5"
+          style={{ color: 'var(--text-dim)' }}
+        >
+          Exam Focus
+        </div>
+        <div
+          className={`grid gap-1.5 ${availableExams.length >= 4 ? 'grid-cols-4' : availableExams.length === 3 ? 'grid-cols-3' : availableExams.length === 2 ? 'grid-cols-2' : 'grid-cols-1'}`}
+        >
+          {availableExams.map((ex) => (
+            <button
+              key={ex}
+              type="button"
+              onClick={() => setExam(ex)}
+              className="glass-btn rounded-xl min-h-[38px] text-[12px] font-semibold"
+              style={
+                exam === ex
+                  ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
+                  : undefined
+              }
+            >
+              {ex}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 pt-1">
+        <button
+          type="button"
+          onClick={onOpenFullProfile}
+          className="glass-btn rounded-full min-h-[42px] text-[12px] font-bold"
+        >
+          Edit Profile
+        </button>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={handleApply}
+          className="primary-btn rounded-full min-h-[42px] text-[12.5px] font-bold disabled:opacity-60"
+        >
+          {saving ? 'Applying...' : 'Apply Track'}
+        </button>
+      </div>
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { getSyllabusChapters } from '@/lib/syllabus';
 import type {
   AdminStats,
   AppData,
@@ -17,11 +18,13 @@ import {
   BOARDS,
   CLASSES,
   CONTENT_TAGS,
-  EXAMS,
   SAMPLE_FLASHCARD_CSV,
   SAMPLE_MCQ_CSV,
   STREAMS,
   downloadTextFile,
+  getExamsForTrack,
+  getStreamsForClass,
+  getSubjectsForAdminTarget,
   isSeniorClass,
   parseBulkFlashcards,
   parseBulkMcqs,
@@ -39,17 +42,21 @@ import {
   Eye,
   EyeOff,
   FileSpreadsheet,
+  Filter,
   Inbox,
   Layers,
   Megaphone,
   Plus,
   RefreshCw,
+  RotateCcw,
+  Search,
   ShieldAlert,
+  Sparkles,
   Trash2,
   Upload,
   Users,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import MathText from './MathText';
 
 type AdminTab = 'overview' | 'content' | 'mcqs' | 'flashcards' | 'site' | 'inbox';
@@ -66,6 +73,7 @@ interface AdminPanelProps {
   onAddSubject: (subj: Subject) => void;
   onDeleteSubject: (id: string) => void;
   onAddChapter: (ch: Chapter) => void;
+  onAddChaptersBatch: (chapters: Chapter[]) => void;
   onDeleteChapter: (id: string) => void;
   onAddMcqs: (items: McqItem[]) => void;
   onDeleteMcq: (id: string) => void;
@@ -95,6 +103,7 @@ export default function AdminPanel({
   onAddSubject,
   onDeleteSubject,
   onAddChapter,
+  onAddChaptersBatch,
   onDeleteChapter,
   onAddMcqs,
   onDeleteMcq,
@@ -114,12 +123,14 @@ export default function AdminPanel({
   const [adminTab, setAdminTab] = useState<AdminTab>('overview');
   const [confirmDel, setConfirmDel] = useState<{ label: string; run: () => void } | null>(null);
 
-  // Shared cascading selectors
+  // Shared cascading Filter + Auto-Prefill selectors
   const [board, setBoard] = useState<string>(BOARDS[0]);
   const [classLevel, setClassLevel] = useState<string>('Class 12');
   const [stream, setStream] = useState<string>('PCM');
-  const [examFocus, setExamFocus] = useState<string>('JEE');
-  const [tag, setTag] = useState<ContentTag>('Standard');
+  const [examFocus, setExamFocus] = useState<string>('Boards');
+  const [tag, setTag] = useState<ContentTag | 'All'>('All');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
+  const [adminSearch, setAdminSearch] = useState('');
   const [subjectId, setSubjectId] = useState<string>(data.subjects[0]?.id || 'phy');
   const [chapterId, setChapterId] = useState<string>('');
 
@@ -133,6 +144,7 @@ export default function AdminPanel({
 
   // Chapter form
   const [editingChId, setEditingChId] = useState<string | null>(null);
+  const [chNum, setChNum] = useState('');
   const [chTitle, setChTitle] = useState('');
   const [chHiTitle, setChHiTitle] = useState('');
   const [chSummary, setChSummary] = useState('');
@@ -188,28 +200,147 @@ export default function AdminPanel({
 
   const isAuthorized = !isLiveSupabase || Boolean(isAdminVerified) || userEmail.toLowerCase() === ADMIN_EMAIL;
 
-  const filteredChapters = useMemo(
-    () => data.chapters.filter((c) => c.subjectId === subjectId),
-    [data.chapters, subjectId],
+  // Cascading options derived from current target
+  const availableStreams = useMemo(
+    () => (classLevel === 'All' ? getStreamsForClass('Class 12') : getStreamsForClass(classLevel)),
+    [classLevel],
   );
+  const availableExams = useMemo(
+    () => getExamsForTrack(classLevel, stream === 'All' ? '' : stream),
+    [classLevel, stream],
+  );
+  const cascadingSubjects = useMemo(
+    () => getSubjectsForAdminTarget(data.subjects, board, classLevel, stream),
+    [data.subjects, board, classLevel, stream],
+  );
+
+  // Effective values for saving new records (never save 'All' as concrete record value)
+  const targetBoard = board === 'All' ? 'UP Board' : board;
+  const targetClass = classLevel === 'All' ? 'Class 12' : classLevel;
+  const targetStream = isSeniorClass(targetClass) ? (stream === 'All' ? 'PCM' : stream) : '';
+  const targetExam = examFocus === 'All' ? availableExams[0] || 'Boards' : examFocus;
+  const targetTag: ContentTag = tag === 'All' ? 'Standard' : tag;
+
+  useEffect(() => {
+    if (availableStreams.length > 0 && stream !== 'All' && !availableStreams.includes(stream)) {
+      setStream('All');
+    }
+  }, [availableStreams, stream]);
+
+  useEffect(() => {
+    if (examFocus !== 'All' && !availableExams.includes(examFocus)) {
+      setExamFocus('All');
+    }
+  }, [availableExams, examFocus]);
+
+  useEffect(() => {
+    if (
+      subjectId !== 'All' &&
+      cascadingSubjects.length > 0 &&
+      !cascadingSubjects.some((s) => s.id === subjectId)
+    ) {
+      setSubjectId(cascadingSubjects[0].id);
+      setChapterId('');
+    }
+  }, [cascadingSubjects, subjectId]);
+
+  const targetSubjectId =
+    subjectId === 'All' ? cascadingSubjects[0]?.id || data.subjects[0]?.id || 'phy' : subjectId;
+
+  const syllabusPresets = useMemo(
+    () => getSyllabusChapters(targetClass, targetSubjectId),
+    [targetClass, targetSubjectId],
+  );
+
+  const searchLow = adminSearch.trim().toLowerCase();
+
+  // Filtered chapters for dropdown + visible management list
+  const filteredChapters = useMemo(() => {
+    return data.chapters.filter((c) => {
+      if (board !== 'All' && c.board !== 'All' && c.board !== board) return false;
+      if (classLevel !== 'All' && c.classLevel !== 'All' && c.classLevel !== classLevel) return false;
+      if (
+        classLevel !== 'All' &&
+        isSeniorClass(classLevel) &&
+        stream !== 'All' &&
+        c.stream &&
+        c.stream !== 'All' &&
+        c.stream !== stream &&
+        !(c.stream === 'PCMB' && (stream === 'PCM' || stream === 'PCB'))
+      ) {
+        return false;
+      }
+      if (
+        examFocus !== 'All' &&
+        c.examFocus !== examFocus &&
+        c.examFocus !== 'Boards' &&
+        c.examFocus !== 'All'
+      ) {
+        return false;
+      }
+      if (subjectId !== 'All' && c.subjectId !== subjectId) return false;
+      if (tag !== 'All' && (c.tag || 'Standard') !== tag) return false;
+      if (statusFilter === 'published' && c.published === false) return false;
+      if (statusFilter === 'draft' && c.published !== false) return false;
+      if (searchLow) {
+        const hay = `${c.num} ${c.title} ${c.hiTitle} ${c.board} ${c.classLevel}`.toLowerCase();
+        if (!hay.includes(searchLow)) return false;
+      }
+      return true;
+    });
+  }, [data.chapters, board, classLevel, stream, examFocus, subjectId, tag, statusFilter, searchLow]);
+
+  const filteredMcqs = useMemo(() => {
+    return data.mcqs.filter((m) => {
+      if (board !== 'All' && m.board !== 'All' && m.board !== board) return false;
+      if (classLevel !== 'All' && m.classLevel !== 'All' && m.classLevel !== classLevel) return false;
+      if (
+        classLevel !== 'All' &&
+        isSeniorClass(classLevel) &&
+        stream !== 'All' &&
+        m.stream &&
+        m.stream !== 'All' &&
+        m.stream !== stream
+      ) {
+        return false;
+      }
+      if (examFocus !== 'All' && m.examFocus !== examFocus && m.examFocus !== 'All') return false;
+      if (subjectId !== 'All' && m.subjectId !== subjectId) return false;
+      if (chapterId && m.chapterId !== chapterId) return false;
+      if (tag !== 'All' && (m.tag || 'Standard') !== tag) return false;
+      if (statusFilter === 'published' && m.published === false) return false;
+      if (statusFilter === 'draft' && m.published !== false) return false;
+      if (searchLow && !`${m.question} ${m.explanation}`.toLowerCase().includes(searchLow)) return false;
+      return true;
+    });
+  }, [data.mcqs, board, classLevel, stream, examFocus, subjectId, chapterId, tag, statusFilter, searchLow]);
+
+  const filteredFlashcards = useMemo(() => {
+    return data.flashcards.filter((f) => {
+      if (subjectId !== 'All' && f.subjectId !== subjectId) return false;
+      if (chapterId && f.chapterId !== chapterId) return false;
+      if (searchLow && !`${f.front} ${f.back}`.toLowerCase().includes(searchLow)) return false;
+      return true;
+    });
+  }, [data.flashcards, subjectId, chapterId, searchLow]);
 
   const bulkMcqPreview = useMemo(
     () =>
       parseBulkMcqs(bulkText, {
-        subjectId,
+        subjectId: targetSubjectId,
         chapterId: chapterId || undefined,
-        board,
-        classLevel,
-        stream: isSeniorClass(classLevel) ? stream : '',
-        examFocus,
-        tag,
+        board: targetBoard,
+        classLevel: targetClass,
+        stream: targetStream,
+        examFocus: targetExam,
+        tag: targetTag,
       }),
-    [bulkText, subjectId, chapterId, board, classLevel, stream, examFocus, tag],
+    [bulkText, targetSubjectId, chapterId, targetBoard, targetClass, targetStream, targetExam, targetTag],
   );
 
   const bulkFcPreview = useMemo(
-    () => parseBulkFlashcards(fcBulkText, subjectId, chapterId || undefined),
-    [fcBulkText, subjectId, chapterId],
+    () => parseBulkFlashcards(fcBulkText, targetSubjectId, chapterId || undefined),
+    [fcBulkText, targetSubjectId, chapterId],
   );
 
   const openInbox = useMemo(() => {
@@ -220,8 +351,61 @@ export default function AdminPanel({
     });
   }, [data.bugs, inboxFilter]);
 
+  const resetFilters = () => {
+    setBoard('All');
+    setClassLevel('All');
+    setStream('All');
+    setExamFocus('All');
+    setSubjectId('All');
+    setChapterId('');
+    setTag('All');
+    setStatusFilter('all');
+    setAdminSearch('');
+  };
+
   const toggleArr = (list: string[], val: string, setter: (v: string[]) => void) => {
     setter(list.includes(val) ? list.filter((x) => x !== val) : [...list, val]);
+  };
+
+  const handleSeedSyllabusDrafts = () => {
+    if (syllabusPresets.length === 0) {
+      return onToast('Select a Class & Subject with NCERT chapters first.');
+    }
+    const existingKeys = new Set(
+      data.chapters
+        .filter(
+          (c) => c.subjectId === targetSubjectId && c.classLevel === targetClass && c.board === targetBoard,
+        )
+        .map((c) => c.title.trim().toLowerCase()),
+    );
+    const toCreate: Chapter[] = syllabusPresets
+      .filter((p) => !existingKeys.has(p.title.trim().toLowerCase()))
+      .map((p, idx) => ({
+        id: `ch-${targetBoard.toLowerCase().replace(/\s+/g, '')}-${targetClass.toLowerCase().replace(/\s+/g, '')}-${targetSubjectId}-${idx + 1}-${p.num.toLowerCase().replace(/[^a-z0-9]+/g, '')}`,
+        subjectId: targetSubjectId,
+        board: targetBoard,
+        classLevel: targetClass,
+        stream: targetStream,
+        examFocus: targetExam,
+        tag: targetTag,
+        published: false,
+        num: p.num,
+        title: p.title,
+        hiTitle: p.hiTitle,
+        duration: '15 min read',
+        summary: 'Draft chapter — add notes, formulas, PDF, video & audio links then click Publish.',
+        formulas: [],
+        pdfUrl: '',
+        videoTitle: `${p.title} Video Lecture`,
+        videoUrl: '',
+        audioTitle: `${p.title} Audio Recap`,
+        audioUrl: '',
+        audioLength: '04:30',
+      }));
+    if (toCreate.length === 0) {
+      return onToast('All NCERT chapters for this selection already exist!');
+    }
+    onAddChaptersBatch(toCreate);
   };
 
   const handleSaveSubject = (e: React.FormEvent) => {
@@ -257,16 +441,18 @@ export default function AdminPanel({
     const id = editingChId || `ch-${Date.now()}`;
     onAddChapter({
       id,
-      subjectId,
-      board,
-      classLevel,
-      stream: isSeniorClass(classLevel) ? stream : '',
-      examFocus,
-      tag,
+      subjectId: targetSubjectId,
+      board: targetBoard,
+      classLevel: targetClass,
+      stream: targetStream,
+      examFocus: targetExam,
+      tag: targetTag,
       published: chPublished,
-      num: editingChId
-        ? data.chapters.find((c) => c.id === editingChId)?.num || 'Ch'
-        : `Ch ${filteredChapters.length + 1}`,
+      num:
+        chNum.trim() ||
+        (editingChId
+          ? data.chapters.find((c) => c.id === editingChId)?.num || 'Ch'
+          : `Ch ${filteredChapters.length + 1}`),
       title: chTitle.trim(),
       hiTitle: chHiTitle.trim() || chTitle.trim(),
       duration: '15 min read',
@@ -284,6 +470,7 @@ export default function AdminPanel({
     });
     setChapterId(id);
     setEditingChId(null);
+    setChNum('');
     setChTitle('');
     setChHiTitle('');
     setChSummary('');
@@ -303,13 +490,13 @@ export default function AdminPanel({
     onAddMcqs([
       {
         id: editingMcqId || `q-${Date.now()}`,
-        subjectId,
+        subjectId: targetSubjectId,
         chapterId: chapterId || undefined,
-        board,
-        classLevel,
-        stream: isSeniorClass(classLevel) ? stream : '',
-        examFocus,
-        tag,
+        board: targetBoard,
+        classLevel: targetClass,
+        stream: targetStream,
+        examFocus: targetExam,
+        tag: targetTag,
         published: mcqPublished,
         language: mcqLang,
         difficulty: mcqDiff,
@@ -484,16 +671,42 @@ export default function AdminPanel({
 
           <div className="scroll-pane flex-1 pb-8">
             <div className="max-w-5xl mx-auto space-y-4">
-              {/* Target Selector Bar (shared by Content, MCQs, Flashcards) */}
+              {/* Universal Sticky Filter & Auto-Prefill Bar (Content, MCQs, Flashcards) */}
               {(adminTab === 'content' || adminTab === 'mcqs' || adminTab === 'flashcards') && (
-                <div className="glass rounded-[22px] p-3.5 space-y-2.5">
-                  <div className="font-bold text-[13px]">Target: Board → Class → Stream → Subject</div>
-                  <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
+                <div className="glass sticky top-0 z-10 rounded-[22px] p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-bold text-[12.5px]">
+                      <Filter className="w-3.5 h-3.5" style={{ color: 'var(--accent-1)' }} />
+                      Filter &amp; Auto-Prefill
+                      <span
+                        className="ml-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold"
+                        style={{ background: 'var(--pill-active)', color: 'var(--accent-1)' }}
+                      >
+                        {adminTab === 'content'
+                          ? `${filteredChapters.length} chapters · ${filteredChapters.filter((c) => c.published === false).length} drafts`
+                          : adminTab === 'mcqs'
+                            ? `${filteredMcqs.length} MCQs`
+                            : `${filteredFlashcards.length} cards`}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold flex items-center gap-1"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Reset Filters
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                     <select
+                      aria-label="Filter Board"
                       value={board}
                       onChange={(e) => setBoard(e.target.value)}
                       className="glass-input rounded-xl px-2.5 py-2 text-[12px]"
                     >
+                      <option value="All">Board: All</option>
                       {BOARDS.map((b) => (
                         <option key={b} value={b}>
                           {b}
@@ -501,23 +714,27 @@ export default function AdminPanel({
                       ))}
                     </select>
                     <select
+                      aria-label="Filter Class"
                       value={classLevel}
                       onChange={(e) => setClassLevel(e.target.value)}
                       className="glass-input rounded-xl px-2.5 py-2 text-[12px]"
                     >
+                      <option value="All">Class: All</option>
                       {CLASSES.map((c) => (
                         <option key={c} value={c}>
                           {c}
                         </option>
                       ))}
                     </select>
-                    {isSeniorClass(classLevel) && (
+                    {availableStreams.length > 0 && (
                       <select
+                        aria-label="Filter Stream"
                         value={stream}
                         onChange={(e) => setStream(e.target.value)}
                         className="glass-input rounded-xl px-2.5 py-2 text-[12px]"
                       >
-                        {STREAMS.map((st) => (
+                        <option value="All">Stream: All</option>
+                        {availableStreams.map((st) => (
                           <option key={st} value={st}>
                             {st}
                           </option>
@@ -525,17 +742,20 @@ export default function AdminPanel({
                       </select>
                     )}
                     <select
+                      aria-label="Filter Exam"
                       value={examFocus}
                       onChange={(e) => setExamFocus(e.target.value)}
                       className="glass-input rounded-xl px-2.5 py-2 text-[12px]"
                     >
-                      {EXAMS.map((ex) => (
+                      <option value="All">Exam: All</option>
+                      {availableExams.map((ex) => (
                         <option key={ex} value={ex}>
                           {ex}
                         </option>
                       ))}
                     </select>
                     <select
+                      aria-label="Filter Subject"
                       value={subjectId}
                       onChange={(e) => {
                         setSubjectId(e.target.value);
@@ -543,23 +763,68 @@ export default function AdminPanel({
                       }}
                       className="glass-input rounded-xl px-2.5 py-2 text-[12px]"
                     >
-                      {data.subjects.map((s) => (
+                      <option value="All">Subject: All ({cascadingSubjects.length})</option>
+                      {cascadingSubjects.map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.name}
                         </option>
                       ))}
                     </select>
                     <select
+                      aria-label="Filter Tag"
                       value={tag}
-                      onChange={(e) => setTag(e.target.value as ContentTag)}
+                      onChange={(e) => setTag(e.target.value as ContentTag | 'All')}
                       className="glass-input rounded-xl px-2.5 py-2 text-[12px]"
                     >
+                      <option value="All">Tag: All</option>
                       {CONTENT_TAGS.map((tg) => (
                         <option key={tg} value={tg}>
                           Tag: {tg}
                         </option>
                       ))}
                     </select>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative flex-1 min-w-[180px]">
+                      <Search
+                        className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2"
+                        style={{ color: 'var(--text-dim)' }}
+                      />
+                      <input
+                        value={adminSearch}
+                        onChange={(e) => setAdminSearch(e.target.value)}
+                        placeholder="Search chapters, MCQs, or flashcards..."
+                        className="glass-input w-full rounded-xl pl-8 pr-3 py-1.5 text-[12px]"
+                      />
+                    </div>
+                    {adminTab !== 'flashcards' && (
+                      <div className="flex items-center gap-1">
+                        {(['all', 'published', 'draft'] as const).map((st) => (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => setStatusFilter(st)}
+                            className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold capitalize"
+                            style={
+                              statusFilter === st
+                                ? {
+                                    background: 'var(--pill-active)',
+                                    borderColor: 'var(--pill-active-border)',
+                                  }
+                                : undefined
+                            }
+                          >
+                            {st}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <span className="text-[11px] font-medium" style={{ color: 'var(--text-dim)' }}>
+                      New saves to: <b>{targetBoard}</b> · <b>{targetClass}</b>
+                      {targetStream ? ` · ${targetStream}` : ''} ·{' '}
+                      <b>{data.subjects.find((s) => s.id === targetSubjectId)?.name || targetSubjectId}</b>
+                    </span>
                   </div>
                 </div>
               )}
@@ -782,72 +1047,130 @@ export default function AdminPanel({
                       className="border-t pt-2.5 space-y-1.5 max-h-56 scroll-pane"
                       style={{ borderColor: 'var(--glass-border)' }}
                     >
-                      {data.subjects.map((s) => (
-                        <div
-                          key={s.id}
-                          className="flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[12px]"
-                          style={{ background: 'var(--glass-soft)' }}
-                        >
-                          <span className="truncate font-semibold">
-                            {s.icon} {s.name} ({s.hiName})
-                          </span>
-                          <div className="flex gap-1 shrink-0">
-                            <button
-                              onClick={() => {
-                                setEditingSubjId(s.id);
-                                setNewSubjName(s.name);
-                                setNewSubjHi(s.hiName);
-                                setNewSubjBoards(s.boards || ['UP Board', 'CBSE']);
-                                setNewSubjClasses(s.classes || ['Class 11', 'Class 12']);
-                                setNewSubjStreams(s.streams || []);
-                              }}
-                              className="glass-btn rounded-full p-1.5"
-                              aria-label="Edit subject"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() =>
-                                setConfirmDel({
-                                  label: `Delete subject "${s.name}" and its chapters?`,
-                                  run: () => onDeleteSubject(s.id),
-                                })
-                              }
-                              className="glass-btn rounded-full p-1.5"
-                              style={{ color: 'var(--accent-danger)' }}
-                              aria-label="Delete subject"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                      {cascadingSubjects.length === 0 ? (
+                        <div className="text-[12px] py-3 text-center" style={{ color: 'var(--text-dim)' }}>
+                          No subjects match current filter. Click Reset Filters.
                         </div>
-                      ))}
+                      ) : (
+                        cascadingSubjects.map((s) => (
+                          <div
+                            key={s.id}
+                            className="flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[12px]"
+                            style={{ background: 'var(--glass-soft)' }}
+                          >
+                            <span className="truncate font-semibold">
+                              {s.icon} {s.name} ({s.hiName})
+                            </span>
+                            <div className="flex gap-1 shrink-0">
+                              <button
+                                onClick={() => {
+                                  setEditingSubjId(s.id);
+                                  setNewSubjName(s.name);
+                                  setNewSubjHi(s.hiName);
+                                  setNewSubjBoards(s.boards || ['UP Board', 'CBSE']);
+                                  setNewSubjClasses(s.classes || ['Class 11', 'Class 12']);
+                                  setNewSubjStreams(s.streams || []);
+                                }}
+                                className="glass-btn rounded-full p-1.5"
+                                aria-label="Edit subject"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() =>
+                                  setConfirmDel({
+                                    label: `Delete subject "${s.name}" and its chapters?`,
+                                    run: () => onDeleteSubject(s.id),
+                                  })
+                                }
+                                className="glass-btn rounded-full p-1.5"
+                                style={{ color: 'var(--accent-danger)' }}
+                                aria-label="Delete subject"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                      )}
                     </div>
                   </div>
 
                   {/* Chapter Form + List */}
                   <div className="glass rounded-[24px] p-4 space-y-3">
                     <form onSubmit={handleSaveChapter} className="space-y-2">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="font-bold text-[14.5px]">
                           {editingChId ? 'Edit Chapter' : 'Publish / Draft Chapter'}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setChPublished((p) => !p)}
-                          className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold flex items-center gap-1"
-                        >
-                          {chPublished ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                          {chPublished ? 'Published' : 'Draft'}
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          {!editingChId && syllabusPresets.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={handleSeedSyllabusDrafts}
+                              className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold flex items-center gap-1"
+                              style={{ color: 'var(--accent-1)' }}
+                            >
+                              <Sparkles className="w-3 h-3" />
+                              Load {syllabusPresets.length} Drafts
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setChPublished((p) => !p)}
+                            className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold flex items-center gap-1"
+                          >
+                            {chPublished ? (
+                              <Eye className="w-3.5 h-3.5" />
+                            ) : (
+                              <EyeOff className="w-3.5 h-3.5" />
+                            )}
+                            {chPublished ? 'Published' : 'Draft'}
+                          </button>
+                        </div>
                       </div>
-                      <input
-                        required
-                        value={chTitle}
-                        onChange={(e) => setChTitle(e.target.value)}
-                        placeholder="Chapter title (English)"
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
-                      />
+
+                      {!editingChId && syllabusPresets.length > 0 && (
+                        <select
+                          aria-label="Pick NCERT Chapter"
+                          defaultValue=""
+                          onChange={(e) => {
+                            const idx = Number(e.target.value);
+                            if (Number.isNaN(idx) || !syllabusPresets[idx]) return;
+                            const preset = syllabusPresets[idx];
+                            setChNum(preset.num);
+                            setChTitle(preset.title);
+                            setChHiTitle(preset.hiTitle);
+                          }}
+                          className="glass-input w-full rounded-xl px-3 py-2 text-[12px] font-semibold"
+                        >
+                          <option value="">
+                            Pick NCERT chapter ({targetClass} ·{' '}
+                            {data.subjects.find((s) => s.id === targetSubjectId)?.name || targetSubjectId})
+                          </option>
+                          {syllabusPresets.map((p, idx) => (
+                            <option key={`${p.num}-${p.title}`} value={idx}>
+                              {p.num}: {p.title}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
+                      <div className="grid grid-cols-[90px_1fr] gap-2">
+                        <input
+                          value={chNum}
+                          onChange={(e) => setChNum(e.target.value)}
+                          placeholder="Ch 1"
+                          className="glass-input rounded-xl px-3 py-2 text-[12.5px]"
+                        />
+                        <input
+                          required
+                          value={chTitle}
+                          onChange={(e) => setChTitle(e.target.value)}
+                          placeholder="Chapter title (English)"
+                          className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                        />
+                      </div>
                       <input
                         value={chHiTitle}
                         onChange={(e) => setChHiTitle(e.target.value)}
@@ -898,6 +1221,7 @@ export default function AdminPanel({
                             type="button"
                             onClick={() => {
                               setEditingChId(null);
+                              setChNum('');
                               setChTitle('');
                               setChHiTitle('');
                               setChSummary('');
@@ -915,73 +1239,82 @@ export default function AdminPanel({
                     </form>
 
                     <div
-                      className="border-t pt-2.5 space-y-1.5 max-h-56 scroll-pane"
+                      className="border-t pt-2.5 space-y-1.5 max-h-64 scroll-pane"
                       style={{ borderColor: 'var(--glass-border)' }}
                     >
-                      {data.chapters.map((c) => (
-                        <div
-                          key={c.id}
-                          className="flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[12px]"
-                          style={{ background: 'var(--glass-soft)' }}
-                        >
-                          <div className="truncate">
-                            <span className="font-semibold">{c.title}</span>{' '}
-                            <span className="text-[10.5px]" style={{ color: 'var(--text-dim)' }}>
-                              {c.classLevel} · {c.board}
-                              {c.published === false ? ' · DRAFT' : ''}
-                            </span>
-                          </div>
-                          <div className="flex gap-1 shrink-0">
-                            <button
-                              onClick={() => onAddChapter({ ...c, published: c.published === false })}
-                              className="glass-btn rounded-full p-1.5"
-                              aria-label="Toggle draft"
-                            >
-                              {c.published === false ? (
-                                <EyeOff className="w-3.5 h-3.5" />
-                              ) : (
-                                <Eye className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                            <button
-                              onClick={() => {
-                                setEditingChId(c.id);
-                                setSubjectId(c.subjectId);
-                                setBoard(c.board);
-                                setClassLevel(c.classLevel);
-                                if (c.stream) setStream(c.stream);
-                                setExamFocus(c.examFocus);
-                                setTag(c.tag || 'Standard');
-                                setChTitle(c.title);
-                                setChHiTitle(c.hiTitle);
-                                setChSummary(c.summary);
-                                setChFormulas(c.formulas.join('\n'));
-                                setChPdf(c.pdfUrl);
-                                setChVideo(c.videoUrl);
-                                setChAudio(c.audioUrl);
-                                setChPublished(c.published !== false);
-                              }}
-                              className="glass-btn rounded-full p-1.5"
-                              aria-label="Edit chapter"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() =>
-                                setConfirmDel({
-                                  label: `Delete chapter "${c.title}"?`,
-                                  run: () => onDeleteChapter(c.id),
-                                })
-                              }
-                              className="glass-btn rounded-full p-1.5"
-                              style={{ color: 'var(--accent-danger)' }}
-                              aria-label="Delete chapter"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                      {filteredChapters.length === 0 ? (
+                        <div className="text-[12px] py-3 text-center" style={{ color: 'var(--text-dim)' }}>
+                          No chapters match this filter. Pick one above or click Load Drafts.
                         </div>
-                      ))}
+                      ) : (
+                        filteredChapters.map((c) => (
+                          <div
+                            key={c.id}
+                            className="flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[12px]"
+                            style={{ background: 'var(--glass-soft)' }}
+                          >
+                            <div className="truncate">
+                              <span className="font-semibold">
+                                {c.num}: {c.title}
+                              </span>{' '}
+                              <span className="text-[10.5px]" style={{ color: 'var(--text-dim)' }}>
+                                {c.classLevel} · {c.board}
+                                {c.published === false ? ' · DRAFT' : ''}
+                              </span>
+                            </div>
+                            <div className="flex gap-1 shrink-0">
+                              <button
+                                onClick={() => onAddChapter({ ...c, published: c.published === false })}
+                                className="glass-btn rounded-full p-1.5"
+                                aria-label="Toggle draft"
+                              >
+                                {c.published === false ? (
+                                  <EyeOff className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Eye className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setEditingChId(c.id);
+                                  setSubjectId(c.subjectId);
+                                  setBoard(c.board);
+                                  setClassLevel(c.classLevel);
+                                  if (c.stream) setStream(c.stream);
+                                  setExamFocus(c.examFocus);
+                                  setTag(c.tag || 'Standard');
+                                  setChNum(c.num);
+                                  setChTitle(c.title);
+                                  setChHiTitle(c.hiTitle);
+                                  setChSummary(c.summary);
+                                  setChFormulas(c.formulas.join('\n'));
+                                  setChPdf(c.pdfUrl);
+                                  setChVideo(c.videoUrl);
+                                  setChAudio(c.audioUrl);
+                                  setChPublished(c.published !== false);
+                                }}
+                                className="glass-btn rounded-full p-1.5"
+                                aria-label="Edit chapter"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() =>
+                                  setConfirmDel({
+                                    label: `Delete chapter "${c.title}"?`,
+                                    run: () => onDeleteChapter(c.id),
+                                  })
+                                }
+                                className="glass-btn rounded-full p-1.5"
+                                style={{ color: 'var(--accent-danger)' }}
+                                aria-label="Delete chapter"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1148,59 +1481,65 @@ export default function AdminPanel({
 
                   {/* Manage MCQs */}
                   <div className="glass rounded-[24px] p-4 space-y-2">
-                    <div className="font-bold text-[14.5px]">Existing MCQs ({data.mcqs.length})</div>
+                    <div className="font-bold text-[14.5px]">Matching MCQs ({filteredMcqs.length})</div>
                     <div className="space-y-1.5 max-h-64 scroll-pane">
-                      {data.mcqs.slice(0, 40).map((m) => (
-                        <div
-                          key={m.id}
-                          className="rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[12px]"
-                          style={{ background: 'var(--glass-soft)' }}
-                        >
-                          <span className="truncate">
-                            <b>{m.tag && m.tag !== 'Standard' ? `[${m.tag}] ` : ''}</b>
-                            {m.question}
-                            {m.published === false ? ' · DRAFT' : ''}
-                          </span>
-                          <div className="flex gap-1 shrink-0">
-                            <button
-                              onClick={() => {
-                                setEditingMcqId(m.id);
-                                setSubjectId(m.subjectId);
-                                setChapterId(m.chapterId || '');
-                                setBoard(m.board);
-                                setClassLevel(m.classLevel);
-                                if (m.stream) setStream(m.stream);
-                                setExamFocus(m.examFocus);
-                                setTag(m.tag || 'Standard');
-                                setMcqQ(m.question);
-                                setOpts(m.options);
-                                setCorrect(Math.max(0, m.correctIndex));
-                                setMcqExp(m.explanation);
-                                setMcqDiff(m.difficulty);
-                                setMcqLang(m.language);
-                                setMcqPublished(m.published !== false);
-                              }}
-                              className="glass-btn rounded-full p-1.5"
-                              aria-label="Edit MCQ"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() =>
-                                setConfirmDel({
-                                  label: 'Delete this MCQ?',
-                                  run: () => onDeleteMcq(m.id),
-                                })
-                              }
-                              className="glass-btn rounded-full p-1.5"
-                              style={{ color: 'var(--accent-danger)' }}
-                              aria-label="Delete MCQ"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                      {filteredMcqs.length === 0 ? (
+                        <div className="text-[12px] py-3 text-center" style={{ color: 'var(--text-dim)' }}>
+                          No MCQs match this filter.
                         </div>
-                      ))}
+                      ) : (
+                        filteredMcqs.slice(0, 60).map((m) => (
+                          <div
+                            key={m.id}
+                            className="rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[12px]"
+                            style={{ background: 'var(--glass-soft)' }}
+                          >
+                            <span className="truncate">
+                              <b>{m.tag && m.tag !== 'Standard' ? `[${m.tag}] ` : ''}</b>
+                              {m.question}
+                              {m.published === false ? ' · DRAFT' : ''}
+                            </span>
+                            <div className="flex gap-1 shrink-0">
+                              <button
+                                onClick={() => {
+                                  setEditingMcqId(m.id);
+                                  setSubjectId(m.subjectId);
+                                  setChapterId(m.chapterId || '');
+                                  setBoard(m.board);
+                                  setClassLevel(m.classLevel);
+                                  if (m.stream) setStream(m.stream);
+                                  setExamFocus(m.examFocus);
+                                  setTag(m.tag || 'Standard');
+                                  setMcqQ(m.question);
+                                  setOpts(m.options);
+                                  setCorrect(Math.max(0, m.correctIndex));
+                                  setMcqExp(m.explanation);
+                                  setMcqDiff(m.difficulty);
+                                  setMcqLang(m.language);
+                                  setMcqPublished(m.published !== false);
+                                }}
+                                className="glass-btn rounded-full p-1.5"
+                                aria-label="Edit MCQ"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() =>
+                                  setConfirmDel({
+                                    label: 'Delete this MCQ?',
+                                    run: () => onDeleteMcq(m.id),
+                                  })
+                                }
+                                className="glass-btn rounded-full p-1.5"
+                                style={{ color: 'var(--accent-danger)' }}
+                                aria-label="Delete MCQ"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1217,7 +1556,7 @@ export default function AdminPanel({
                         onAddFlashcards([
                           {
                             id: `fc-${Date.now()}`,
-                            subjectId,
+                            subjectId: targetSubjectId,
                             chapterId: chapterId || undefined,
                             front: fcFront.trim(),
                             back: fcBack.trim(),
@@ -1229,6 +1568,18 @@ export default function AdminPanel({
                       className="space-y-2.5"
                     >
                       <div className="font-bold text-[14.5px]">Add Single Flashcard</div>
+                      <select
+                        value={chapterId}
+                        onChange={(e) => setChapterId(e.target.value)}
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[12px]"
+                      >
+                        <option value="">All / Optional chapter</option>
+                        {filteredChapters.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.num}: {c.title}
+                          </option>
+                        ))}
+                      </select>
                       <input
                         required
                         value={fcFront}
@@ -1254,29 +1605,35 @@ export default function AdminPanel({
                       className="border-t pt-2.5 space-y-1.5 max-h-56 scroll-pane"
                       style={{ borderColor: 'var(--glass-border)' }}
                     >
-                      {data.flashcards.map((f) => (
-                        <div
-                          key={f.id}
-                          className="rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[12px]"
-                          style={{ background: 'var(--glass-soft)' }}
-                        >
-                          <span className="truncate flex items-center gap-1">
-                            <b>{f.front}:</b> <MathText text={f.back} className="text-[11.5px]" />
-                          </span>
-                          <button
-                            onClick={() =>
-                              setConfirmDel({
-                                label: `Delete flashcard "${f.front}"?`,
-                                run: () => onDeleteFlashcard(f.id),
-                              })
-                            }
-                            className="glass-btn rounded-full p-1.5 shrink-0"
-                            style={{ color: 'var(--accent-danger)' }}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                      {filteredFlashcards.length === 0 ? (
+                        <div className="text-[12px] py-3 text-center" style={{ color: 'var(--text-dim)' }}>
+                          No flashcards match this filter.
                         </div>
-                      ))}
+                      ) : (
+                        filteredFlashcards.map((f) => (
+                          <div
+                            key={f.id}
+                            className="rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[12px]"
+                            style={{ background: 'var(--glass-soft)' }}
+                          >
+                            <span className="truncate flex items-center gap-1">
+                              <b>{f.front}:</b> <MathText text={f.back} className="text-[11.5px]" />
+                            </span>
+                            <button
+                              onClick={() =>
+                                setConfirmDel({
+                                  label: `Delete flashcard "${f.front}"?`,
+                                  run: () => onDeleteFlashcard(f.id),
+                                })
+                              }
+                              className="glass-btn rounded-full p-1.5 shrink-0"
+                              style={{ color: 'var(--accent-danger)' }}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))
+                      )}
                     </div>
                   </div>
 

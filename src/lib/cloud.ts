@@ -514,6 +514,35 @@ export async function upsertChapterRemote(c: Chapter): Promise<string | null> {
   return error ? error.message : null;
 }
 
+export async function upsertChaptersBatchRemote(chapters: Chapter[]): Promise<string | null> {
+  const sb = getSupabaseClient();
+  if (!sb || chapters.length === 0) return null;
+  const rows = chapters.map((c) => ({
+    id: c.id,
+    subject_id: c.subjectId,
+    board: c.board,
+    class_level: c.classLevel,
+    stream: c.stream || '',
+    exam_focus: c.examFocus,
+    tag: c.tag || 'Standard',
+    chapter_num: c.num,
+    title: c.title,
+    hi_title: c.hiTitle,
+    duration: c.duration,
+    summary: c.summary,
+    formulas: c.formulas,
+    pdf_url: c.pdfUrl,
+    video_title: c.videoTitle,
+    video_url: c.videoUrl,
+    audio_title: c.audioTitle,
+    audio_url: c.audioUrl,
+    audio_length: c.audioLength,
+    published: c.published !== false,
+  }));
+  const { error } = await sb.from('chapters').upsert(rows);
+  return error ? error.message : null;
+}
+
 export async function deleteChapterRemote(id: string): Promise<string | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
