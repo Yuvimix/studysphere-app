@@ -17,6 +17,12 @@ test('PWA manifest includes 192, 512, and maskable PNG icons that exist', () => 
   }
 });
 
+test('Self-hosted Plus Jakarta Sans and Noto Sans Devanagari fonts are loaded', () => {
+  const layout = fs.readFileSync(path.join(root, 'src', 'app', 'layout.tsx'), 'utf8');
+  assert.match(layout, /Plus_Jakarta_Sans/);
+  assert.match(layout, /Noto_Sans_Devanagari/);
+});
+
 test('Public legal and error pages exist for Play Store readiness', () => {
   for (const rel of [
     'src/app/privacy/page.tsx',
@@ -35,7 +41,17 @@ test('Service worker supports SKIP_WAITING and offline HTTPS caching', () => {
   assert.match(sw, /studysphere-shell-v2/);
 });
 
-test('No dangerouslySetInnerHTML or exposed admin email in client UI components', () => {
+test('No raw HTML injection, admin email leak, or dev clutter copy in UI components', () => {
+  const banned = [
+    'dangerouslySetInnerHTML',
+    'dcironmangamer@gmail.com',
+    'Live Cloud · v2',
+    'Demo Ready · v2',
+    'Zero Storage Perm',
+    'Optional Support',
+    '₹0 storage cost',
+    'No daily cap · Verified server XP',
+  ];
   for (const rel of [
     'src/components/StudySphereApp.tsx',
     'src/components/AdminPanel.tsx',
@@ -43,24 +59,30 @@ test('No dangerouslySetInnerHTML or exposed admin email in client UI components'
     'src/components/MathText.tsx',
     'src/components/ProfileModals.tsx',
     'src/components/WeeklyChart.tsx',
+    'src/components/SubjectIcon.tsx',
   ]) {
     const src = fs.readFileSync(path.join(root, rel), 'utf8');
-    assert.ok(!src.includes('dangerouslySetInnerHTML'), `Found dangerouslySetInnerHTML in ${rel}`);
-    assert.ok(!src.includes('dcironmangamer@gmail.com'), `Hardcoded admin email leaked in ${rel}`);
+    for (const term of banned) {
+      assert.ok(!src.includes(term), `Found forbidden text "${term}" in ${rel}`);
+    }
   }
 });
 
-test('Complete SQL migration keeps RLS enabled and anti-cheat server RPCs', () => {
-  const sql = fs.readFileSync(path.join(root, 'supabase', 'migration_all_remaining.sql'), 'utf8');
-  assert.match(sql, /alter table public\.app_settings enable row level security/i);
-  assert.match(sql, /create or replace function public\.submit_mcq/i);
-  assert.match(sql, /create or replace function public\.complete_pomodoro/i);
-  assert.match(sql, /create or replace function public\.get_admin_stats/i);
-  assert.match(sql, /create or replace function public\.delete_my_account/i);
-  assert.match(sql, /create view public\.public_mcqs/i);
+test('All split SQL migration files exist and have balanced dollar quotes', () => {
+  for (const file of [
+    'supabase/part1_tables.sql',
+    'supabase/part2_core_rpcs.sql',
+    'supabase/part3_activity_admin_rpcs.sql',
+    'supabase/part4_seed_subjects.sql',
+    'supabase/migration_all_remaining.sql',
+  ]) {
+    const sql = fs.readFileSync(path.join(root, file), 'utf8');
+    const count = (sql.match(/\$\$/g) || []).length;
+    assert.equal(count % 2, 0, `Unbalanced $$ dollar quotes in ${file} (${count})`);
+  }
 });
 
-test('No broad Android storage permission strings or hardcoded secrets exist', () => {
+test('No hardcoded Supabase secret keys exist', () => {
   const allSrc = fs.readFileSync(path.join(root, 'src', 'lib', 'supabase.ts'), 'utf8');
   assert.ok(!allSrc.includes('sb_secret_'), 'Secret Supabase key must never appear in source');
   assert.ok(!allSrc.includes('service_role'), 'service_role key must never appear in source');

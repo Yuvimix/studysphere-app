@@ -63,7 +63,9 @@ import {
 } from '@/lib/utils';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Award,
   Bell,
+  BookMarked,
   BookOpen,
   Bookmark,
   Bug,
@@ -76,6 +78,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Flame,
   HelpCircle,
   Home,
   Layers,
@@ -87,9 +90,12 @@ import {
   Search,
   Share2,
   Shield,
+  Snowflake,
+  Sparkles,
   Sun,
   Timer,
   Trash2,
+  Trophy,
   User,
   X,
   Zap,
@@ -100,11 +106,14 @@ import AdminPanel from './AdminPanel';
 import ChapterReader from './ChapterReader';
 import MathText from './MathText';
 import { ChapterRequestModal, ProfileSetupModal, ShareCardModal } from './ProfileModals';
+import SubjectIcon from './SubjectIcon';
 import WeeklyChart from './WeeklyChart';
 
 const USER_KEY_PREFIX = 'studysphere_user_v2_';
+const ONBOARDED_KEY_PREFIX = 'studysphere_onboarded_v1_';
 const DATA_KEY = 'studysphere_data_v1';
 const getUserKey = (uid?: string | null) => `${USER_KEY_PREFIX}${uid || 'guest'}`;
+const getOnboardedKey = (uid?: string | null) => `${ONBOARDED_KEY_PREFIX}${uid || 'guest'}`;
 const PAGE_SIZE = 20;
 
 const NAV_ITEMS: { id: MainTab; en: string; hi: string; icon: typeof Home }[] = [
@@ -212,11 +221,18 @@ export default function StudySphereApp() {
   const [reportTargetMcq, setReportTargetMcq] = useState<McqItem | null>(null);
 
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
+  const mainScrollRef = useRef<HTMLDivElement | null>(null);
+  const [confettiBurst, setConfettiBurst] = useState(0);
 
   const canSeeAdmin =
     !isSupabaseConfigured ||
     Boolean(isAdminVerified) ||
     (Boolean(sessionEmail) && sessionEmail.toLowerCase() === ADMIN_EMAIL);
+
+  const triggerConfetti = useCallback(() => {
+    setConfettiBurst((n) => n + 1);
+    window.setTimeout(() => setConfettiBurst(0), 1900);
+  }, []);
 
   const toast = useCallback((msg: string) => {
     const id = Date.now() + Math.random();
@@ -416,16 +432,32 @@ export default function StudySphereApp() {
 
       if (uid) {
         const fallbackNick = metaName.split(/\s+/)[0] || email.split('@')[0] || 'Student';
+        const localDone = (() => {
+          try {
+            return localStorage.getItem(getOnboardedKey(uid)) === '1';
+          } catch {
+            return false;
+          }
+        })();
         const remoteProf = await fetchAndEnsureRemoteProfile(uid, fallbackNick);
         if (!cancelled && remoteProf) {
+          const isDone = Boolean(remoteProf.onboardingDone) || localDone;
+          if (remoteProf.onboardingDone) {
+            try {
+              localStorage.setItem(getOnboardedKey(uid), '1');
+            } catch {
+              // Ignore storage errors
+            }
+          }
           setUser((u) => ({
             ...u,
             ...remoteProf,
+            onboardingDone: isDone,
             email,
             nickname: remoteProf.nickname || fallbackNick,
           }));
           if (remoteProf.nickname) setAuthNick(remoteProf.nickname);
-          if (remoteProf.onboardingDone === false) {
+          if (!isDone) {
             setModal('onboarding');
           }
         } else if (!cancelled) {
@@ -494,7 +526,10 @@ export default function StudySphereApp() {
         const nextXp = prev.xp + amount;
         const afterLv = getLevelInfo(nextXp).level;
         if (afterLv > beforeLv) {
-          window.setTimeout(() => toast(`🎉 Level Up! Now Level ${afterLv}!`), 350);
+          window.setTimeout(() => {
+            triggerConfetti();
+            toast(`Level Up! Now Level ${afterLv}`);
+          }, 320);
         }
         const streakPatch = computeLocalStreakUpdate(
           prev.streak,
@@ -506,7 +541,7 @@ export default function StudySphereApp() {
       });
       toast(`+${amount} XP · ${reason}`);
     },
-    [toast],
+    [toast, triggerConfetti],
   );
 
   // Pomodoro loop
@@ -522,17 +557,17 @@ export default function StudySphereApp() {
               completePomodoroRemote().then((res) => {
                 if (res && !res.error && typeof res.new_xp === 'number') {
                   setUser((u) => ({ ...u, xp: res.new_xp ?? u.xp, pomoDoneCount: u.pomoDoneCount + 1 }));
-                  toast(`+${res.xp_awarded || 25} XP · Focus Session Verified!`);
+                  toast(`+${res.xp_awarded || 25} XP · Focus complete`);
                 } else if (res?.error === 'RPC_MISSING') {
                   setUser((u) => ({ ...u, pomoDoneCount: u.pomoDoneCount + 1 }));
-                  addXP(25, 'Focus Session Complete!');
+                  addXP(25, 'Focus complete');
                 } else {
-                  toast('Focus session finished! Run 20+ real min for verified XP.');
+                  toast('Timer finished.');
                 }
               });
             } else {
               setUser((u) => ({ ...u, pomoDoneCount: u.pomoDoneCount + 1 }));
-              addXP(25, 'Focus Session Complete!');
+              addXP(25, 'Focus complete');
             }
             setPomoMode('break');
             return 5 * 60;
@@ -554,7 +589,7 @@ export default function StudySphereApp() {
       setMockSecLeft((s) => {
         if (s <= 1) {
           setQuizDone(true);
-          toast('⏱ Time up! Mock test submitted.');
+          toast('Time up — test submitted.');
           return 0;
         }
         return s - 1;
@@ -568,6 +603,7 @@ export default function StudySphereApp() {
       const clamped = Math.max(0, Math.min(NAV_ITEMS.length - 1, next));
       setSlideDir(clamped >= tabIdx ? 1 : -1);
       setTabIdx(clamped);
+      mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     },
     [tabIdx],
   );
@@ -873,8 +909,9 @@ export default function StudySphereApp() {
       setQuizIdx((i) => i + 1);
     } else {
       setQuizDone(true);
-      if (!isSupabaseConfigured && quizPool.length > 0 && quizScore / quizPool.length >= 0.8) {
-        addXP(30, '80%+ Quiz Bonus!');
+      if (quizPool.length > 0 && quizScore / quizPool.length >= 0.8) {
+        triggerConfetti();
+        if (!isSupabaseConfigured) addXP(30, '80%+ Quiz Bonus');
       }
     }
   };
@@ -1033,13 +1070,14 @@ export default function StudySphereApp() {
       const res = await deleteMyAccountRemote();
       if (!res.ok) {
         setDeleteBusy(false);
-        return toast(`Could not delete cloud account: ${res.error || 'Run SQL migration first'}`);
+        return toast('Could not delete account right now. Please try again later.');
       }
       const sb = getSupabaseClient();
       if (sb) await sb.auth.signOut();
     }
     try {
       localStorage.removeItem(getUserKey(uid));
+      localStorage.removeItem(getOnboardedKey(uid));
       localStorage.removeItem(DATA_KEY);
     } catch {
       // Ignore storage errors
@@ -1156,7 +1194,33 @@ export default function StudySphereApp() {
   };
 
   return (
-    <div className="fixed inset-0 flex overflow-hidden" style={{ background: 'var(--bg-base)' }}>
+    <div
+      data-lang={user.lang}
+      className="fixed inset-0 flex overflow-hidden"
+      style={{ background: 'var(--bg-base)' }}
+    >
+      {/* Subtle Celebration Confetti Burst */}
+      {confettiBurst > 0 && (
+        <div key={confettiBurst} className="fixed inset-0 pointer-events-none z-[95]" aria-hidden="true">
+          {[
+            { left: '12%', color: '#0ea5e9', delay: '0s' },
+            { left: '24%', color: '#10b981', delay: '0.08s' },
+            { left: '36%', color: '#f59e0b', delay: '0.14s' },
+            { left: '48%', color: '#6366f1', delay: '0.04s' },
+            { left: '58%', color: '#ec4899', delay: '0.12s' },
+            { left: '70%', color: '#14b8a6', delay: '0.06s' },
+            { left: '82%', color: '#f97316', delay: '0.16s' },
+            { left: '90%', color: '#0284c7', delay: '0.1s' },
+          ].map((c, idx) => (
+            <span
+              key={idx}
+              className="confetti-piece"
+              style={{ left: c.left, background: c.color, animationDelay: c.delay }}
+            />
+          ))}
+        </div>
+      )}
+
       {/* GPU-Safe Aurora Orbs */}
       <div className="orb-layer">
         <div className="orb orb-1" />
@@ -1209,8 +1273,8 @@ export default function StudySphereApp() {
           </div>
           <div className="min-w-0">
             <div className="font-bold text-[15.5px] tracking-tight truncate">StudySphere</div>
-            <div className="text-[11px] truncate" style={{ color: 'var(--text-dim)' }}>
-              {isSupabaseConfigured ? 'Live Cloud · v2' : 'Demo Ready · v2'}
+            <div className="text-[11px] font-medium truncate" style={{ color: 'var(--text-dim)' }}>
+              Class 9–12
             </div>
           </div>
         </div>
@@ -1389,7 +1453,8 @@ export default function StudySphereApp() {
 
         {/* Main Swipeable Viewport */}
         <div
-          className="scroll-pane flex-1 pb-24 md:pb-6"
+          ref={mainScrollRef}
+          className="scroll-pane scroll-fade flex-1 pb-28 md:pb-6"
           onPointerDown={(e) => {
             if ((e.target as HTMLElement).closest('input,textarea,select,button,a')) return;
             swipeStart.current = { x: e.clientX, y: e.clientY };
@@ -1408,22 +1473,22 @@ export default function StudySphereApp() {
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={activeTab}
-              initial={{ opacity: 0, x: slideDir * 28, scale: 0.99 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: slideDir * -22, scale: 0.99 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="max-w-5xl mx-auto space-y-4 px-0.5"
+              initial={{ opacity: 0, x: slideDir * 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: slideDir * -20 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className="max-w-5xl mx-auto space-y-4 px-0.5 py-1"
             >
               {/* ================= HOME ================= */}
               {activeTab === 'home' && (
                 <>
                   {/* Hero Card */}
-                  <div className="glass rounded-[26px] p-4 sm:p-6">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="glass rounded-[26px] p-4 sm:p-5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2 mb-1.5">
                           <span
-                            className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full"
+                            className="text-[11px] font-bold px-2.5 py-0.5 rounded-full"
                             style={{
                               background: 'var(--pill-active)',
                               border: '1px solid var(--pill-active-border)',
@@ -1434,56 +1499,61 @@ export default function StudySphereApp() {
                           </span>
                           <button
                             onClick={openShareStreak}
-                            className="text-[11px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1 cursor-pointer"
+                            className="text-[11px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1 cursor-pointer tabular-nums"
                             style={{
-                              background: 'rgba(245,158,11,0.16)',
+                              background: 'rgba(245,158,11,0.14)',
                               color: 'var(--accent-3)',
-                              border: '1px solid rgba(245,158,11,0.34)',
+                              border: '1px solid rgba(245,158,11,0.32)',
                             }}
                           >
-                            🔥 {user.streak}d Streak <Share2 className="w-3 h-3" />
+                            <Flame className="w-3 h-3" />
+                            {user.streak}d <Share2 className="w-3 h-3" />
                           </button>
                         </div>
-                        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-                          {isHindi
-                            ? `नमस्ते, ${user.nickname}! ${user.avatar || '🎓'}`
-                            : `Namaste, ${user.nickname}! ${user.avatar || '🎓'}`}
+                        <h1 className="text-xl sm:text-2xl font-bold">
+                          {isHindi ? `नमस्ते, ${user.nickname}` : `Namaste, ${user.nickname}`}
                         </h1>
-                        <p className="text-[13px] mt-1" style={{ color: 'var(--text-sub)' }}>
+                        <p className="text-[13px] mt-0.5 tabular-nums" style={{ color: 'var(--text-sub)' }}>
                           {isHindi
-                            ? `सिलेबस पूर्ण: ${syllabusMasteredPct}% · रोज़ नोट्स, फ़्लैशकार्ड और MCQ से XP बढ़ाएँ।`
-                            : `Syllabus mastered: ${syllabusMasteredPct}% · Unlimited fair XP as you learn.`}
+                            ? `सिलेबस पूर्ण: ${syllabusMasteredPct}%`
+                            : `Syllabus progress: ${syllabusMasteredPct}%`}
                         </p>
                       </div>
                       <div className="flex items-center gap-2.5 shrink-0">
-                        <div className="glass-tile rounded-2xl px-4 py-2.5 text-center min-w-[84px]">
+                        <div className="glass-tile rounded-2xl px-4 py-2 text-center min-w-[82px]">
                           <div className="text-[11px] font-semibold" style={{ color: 'var(--text-dim)' }}>
                             {isHindi ? 'लेवल' : 'Level'}
                           </div>
-                          <div className="text-xl font-extrabold" style={{ color: 'var(--accent-1)' }}>
+                          <div
+                            className="text-xl font-extrabold tabular-nums"
+                            style={{ color: 'var(--accent-1)' }}
+                          >
                             {levelInfo.level}
                           </div>
                         </div>
-                        <div className="glass-tile rounded-2xl px-4 py-2.5 text-center min-w-[96px]">
+                        <div className="glass-tile rounded-2xl px-4 py-2 text-center min-w-[92px]">
                           <div className="text-[11px] font-semibold" style={{ color: 'var(--text-dim)' }}>
-                            {isHindi ? 'कुल XP' : 'Total XP'}
+                            {isHindi ? 'कुल XP' : 'XP'}
                           </div>
-                          <div className="text-xl font-extrabold" style={{ color: 'var(--accent-2)' }}>
+                          <div
+                            className="text-xl font-extrabold tabular-nums"
+                            style={{ color: 'var(--accent-2)' }}
+                          >
                             {user.xp}
                           </div>
                         </div>
                       </div>
                     </div>
-                    <div className="mt-4 pt-3 border-t" style={{ borderColor: 'var(--glass-border)' }}>
+                    <div className="mt-3.5 pt-3 border-t" style={{ borderColor: 'var(--glass-border)' }}>
                       <div className="flex justify-between text-[12px] mb-1.5">
                         <span className="font-semibold" style={{ color: 'var(--text-sub)' }}>
                           {levelInfo.title}
                         </span>
-                        <span className="font-mono font-bold">
+                        <span className="font-bold tabular-nums">
                           {levelInfo.into} / 100 XP → Lv {levelInfo.level + 1}
                         </span>
                       </div>
-                      <div className="h-2.5 rounded-full overflow-hidden bg-slate-400/20">
+                      <div className="h-2 rounded-full overflow-hidden bg-slate-400/20">
                         <div className="xp-fill h-full rounded-full" style={{ width: `${levelInfo.pct}%` }} />
                       </div>
                     </div>
@@ -1677,15 +1747,18 @@ export default function StudySphereApp() {
                         setFlashFlipped(false);
                         setModal('flash');
                       }}
-                      className="glass-tile rounded-[22px] p-4 flex items-center gap-3 text-left"
+                      className="glass-tile rounded-[22px] p-4 flex items-center gap-3.5 text-left"
                     >
-                      <div className="w-11 h-11 rounded-2xl flex items-center justify-center text-xl bg-amber-400/20 text-amber-500 shrink-0">
-                        ⚡
+                      <div
+                        className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+                        style={{ background: 'rgba(245,158,11,0.16)', color: 'var(--accent-3)' }}
+                      >
+                        <Sparkles className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-bold text-[14px]">Formula Flashcards</div>
-                        <div className="text-[11.5px]" style={{ color: 'var(--text-dim)' }}>
-                          {data.flashcards.length} cards · Tap flip &amp; swipe
+                        <div className="font-bold text-[14.5px]">Formula Flashcards</div>
+                        <div className="text-[12px] tabular-nums" style={{ color: 'var(--text-dim)' }}>
+                          {data.flashcards.length} cards
                         </div>
                       </div>
                     </button>
@@ -1694,15 +1767,18 @@ export default function StudySphereApp() {
                         resetQuiz(true);
                         goTab(2);
                       }}
-                      className="glass-tile rounded-[22px] p-4 flex items-center gap-3 text-left"
+                      className="glass-tile rounded-[22px] p-4 flex items-center gap-3.5 text-left"
                     >
-                      <div className="w-11 h-11 rounded-2xl flex items-center justify-center text-xl bg-rose-400/20 text-rose-500 shrink-0">
-                        📕
+                      <div
+                        className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+                        style={{ background: 'rgba(225,29,72,0.12)', color: 'var(--accent-danger)' }}
+                      >
+                        <BookMarked className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-bold text-[14px]">Mistake Book</div>
-                        <div className="text-[11.5px]" style={{ color: 'var(--text-dim)' }}>
-                          {user.mistakeIds.length} wrong MCQs saved
+                        <div className="font-bold text-[14.5px]">Mistake Book</div>
+                        <div className="text-[12px] tabular-nums" style={{ color: 'var(--text-dim)' }}>
+                          {user.mistakeIds.length} saved to revise
                         </div>
                       </div>
                     </button>
@@ -1711,13 +1787,13 @@ export default function StudySphereApp() {
                   {/* Track-Filtered Subjects */}
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between px-1">
-                      <h2 className="font-bold text-[15.5px]">{isHindi ? 'आपके विषय' : 'Your Subjects'}</h2>
+                      <h2 className="font-bold text-[16px]">{isHindi ? 'आपके विषय' : 'Your Subjects'}</h2>
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => setShowAllTracks((v) => !v)}
-                          className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                          className="glass-btn rounded-full px-3 py-1 text-[11.5px] font-semibold"
                         >
-                          {showAllTracks ? 'My Track Only' : 'Show All'}
+                          {showAllTracks ? 'My Track' : 'Show All'}
                         </button>
                         <button
                           onClick={() => goTab(1)}
@@ -1750,18 +1826,21 @@ export default function StudySphereApp() {
                               setActiveSubjectId(s.id);
                               goTab(1);
                             }}
-                            className="glass-tile rounded-[22px] p-3.5 text-left"
+                            className="glass-tile rounded-[22px] p-4 text-left"
                           >
                             <div
-                              className="w-10 h-10 rounded-xl flex items-center justify-center text-lg text-white mb-2.5 shadow-md"
+                              className="w-10 h-10 rounded-2xl flex items-center justify-center text-white mb-2.5 shadow-sm"
                               style={{ background: s.grad }}
                             >
-                              {s.icon}
+                              <SubjectIcon subjectId={s.id} className="w-5 h-5" />
                             </div>
                             <div className="font-bold text-[14px] truncate">
                               {isHindi ? s.hiName : s.name}
                             </div>
-                            <div className="text-[11px] truncate" style={{ color: 'var(--text-dim)' }}>
+                            <div
+                              className="text-[11.5px] truncate tabular-nums"
+                              style={{ color: 'var(--text-dim)' }}
+                            >
                               {cnt} {cnt === 1 ? 'chapter' : 'chapters'}
                             </div>
                           </button>
@@ -1770,15 +1849,13 @@ export default function StudySphereApp() {
                     </div>
                   </div>
 
-                  {/* Privacy-Safe Leaderboard with Track Toggle */}
-                  <div className="glass rounded-[24px] p-4 space-y-2.5">
+                  {/* Leaderboard */}
+                  <div className="glass rounded-[24px] p-4 sm:p-5 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h2 className="font-bold text-[15px]">{isHindi ? 'लीडरबोर्ड' : 'Fair Leaderboard'}</h2>
-                        <div className="text-[11px]" style={{ color: 'var(--text-dim)' }}>
-                          No daily cap · Verified server XP · Nickname only
-                        </div>
-                      </div>
+                      <h2 className="font-bold text-[15.5px] flex items-center gap-2">
+                        <Trophy className="w-4 h-4" style={{ color: 'var(--accent-3)' }} />
+                        {isHindi ? 'लीडरबोर्ड' : 'Leaderboard'}
+                      </h2>
                       <div className="flex gap-1">
                         {(['all', 'track'] as const).map((sc) => (
                           <button
@@ -1915,7 +1992,7 @@ export default function StudySphereApp() {
                             className="w-10 h-10 rounded-xl flex items-center justify-center text-lg text-white shrink-0"
                             style={{ background: s.grad }}
                           >
-                            {s.icon}
+                            <SubjectIcon subjectId={s.id} className="w-5 h-5" />
                           </div>
                           <div className="min-w-0">
                             <div className="font-bold text-[14px] truncate">
@@ -2032,7 +2109,7 @@ export default function StudySphereApp() {
                                     className="w-10 h-10 rounded-xl flex items-center justify-center text-lg text-white shrink-0"
                                     style={{ background: subj?.grad || 'var(--accent-grad)' }}
                                   >
-                                    {subj?.icon || '📘'}
+                                    <SubjectIcon subjectId={ch.subjectId} className="w-5 h-5" />
                                   </div>
                                   <div className="min-w-0">
                                     <div className="font-bold text-[13.5px] truncate">
@@ -2096,7 +2173,7 @@ export default function StudySphereApp() {
                                 : 'Practice MCQ Quiz'}
                         </h2>
                         <div className="text-[12px]" style={{ color: 'var(--text-sub)' }}>
-                          Unlimited fair XP · +15 XP new MCQ · +5 Mastery Bonus
+                          +15 XP per new correct answer
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
@@ -2423,31 +2500,35 @@ export default function StudySphereApp() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="glass rounded-[24px] p-4 space-y-3">
                       <div className="flex items-center justify-between">
-                        <h2 className="font-bold text-[15px]">Achievements &amp; Badges</h2>
+                        <h2 className="font-bold text-[15px]">Achievements</h2>
                         <span
-                          className="px-2.5 py-1 rounded-full text-[11px] font-bold"
+                          className="px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 tabular-nums"
                           style={{ background: 'var(--glass-soft)', border: '1px solid var(--glass-border)' }}
                         >
-                          ❄️ {user.freezes} Freeze
+                          <Snowflake className="w-3.5 h-3.5" style={{ color: 'var(--accent-1)' }} />
+                          {user.freezes} Freeze
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-2.5">
                         {[
-                          { icon: '🌟', name: 'First Step', unlocked: user.xp >= 10 },
-                          { icon: '🔥', name: '3-Day Streak', unlocked: user.streak >= 3 },
-                          { icon: '🎯', name: 'Quiz Starter', unlocked: user.solvedQuizCount >= 2 },
-                          { icon: '⚡', name: 'Level 2+', unlocked: levelInfo.level >= 2 },
+                          { Icon: Sparkles, name: 'First Step', unlocked: user.xp >= 10 },
+                          { Icon: Flame, name: '3-Day Streak', unlocked: user.streak >= 3 },
+                          { Icon: Award, name: 'Quiz Starter', unlocked: user.solvedQuizCount >= 2 },
+                          { Icon: Zap, name: 'Level 2+', unlocked: levelInfo.level >= 2 },
                         ].map((b) => (
                           <div
                             key={b.name}
-                            className="rounded-2xl p-3 text-center"
+                            className="rounded-2xl p-3 flex flex-col items-center justify-center gap-1.5"
                             style={{
                               background: b.unlocked ? 'var(--pill-active)' : 'var(--glass-soft)',
                               border: `1px solid ${b.unlocked ? 'var(--pill-active-border)' : 'var(--glass-border)'}`,
-                              opacity: b.unlocked ? 1 : 0.52,
+                              opacity: b.unlocked ? 1 : 0.48,
                             }}
                           >
-                            <div className="text-xl mb-1">{b.icon}</div>
+                            <b.Icon
+                              className="w-5 h-5"
+                              style={{ color: b.unlocked ? 'var(--accent-1)' : 'var(--text-dim)' }}
+                            />
                             <div className="text-[12px] font-bold">{b.name}</div>
                           </div>
                         ))}
@@ -2456,12 +2537,12 @@ export default function StudySphereApp() {
 
                     <div className="glass rounded-[24px] p-4 space-y-2.5">
                       <div className="flex items-center justify-between">
-                        <h2 className="font-bold text-[15px]">Offline Downloads</h2>
+                        <h2 className="font-bold text-[15px]">Saved Offline</h2>
                         <span
-                          className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
-                          style={{ background: 'rgba(16,185,129,0.16)', color: 'var(--accent-2)' }}
+                          className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full tabular-nums"
+                          style={{ background: 'rgba(16,185,129,0.14)', color: 'var(--accent-2)' }}
                         >
-                          Zero Storage Perm
+                          {user.offlineSaved.length} saved
                         </span>
                       </div>
                       {user.offlineSaved.length === 0 ? (
@@ -2520,16 +2601,13 @@ export default function StudySphereApp() {
                   {data.settings.proBannerEnabled && (
                     <div className="glass rounded-[24px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
-                        <div className="text-[11px] font-bold uppercase" style={{ color: 'var(--accent-3)' }}>
-                          Optional Support
-                        </div>
                         <div className="font-bold text-[15px]">{data.settings.proBannerTitle}</div>
-                        <div className="text-[12px]" style={{ color: 'var(--text-sub)' }}>
+                        <div className="text-[12.5px]" style={{ color: 'var(--text-sub)' }}>
                           {data.settings.proBannerDesc}
                         </div>
                       </div>
                       <button
-                        onClick={() => toast('Core app stays free! Supporter checkout ready for Phase 2.')}
+                        onClick={() => toast('Coming soon.')}
                         className="glass-btn rounded-full px-4 min-h-[40px] text-[12px] font-bold shrink-0"
                       >
                         Learn More
@@ -3028,17 +3106,19 @@ export default function StudySphereApp() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] bg-slate-950/38 backdrop-blur-sm flex items-center justify-center p-4"
+            className="fixed inset-0 z-[60] bg-slate-950/38 backdrop-blur-sm flex items-end sm:items-center justify-center p-2.5 sm:p-4"
             onClick={(e) => {
               if (e.target === e.currentTarget && modal !== 'onboarding') setModal('none');
             }}
           >
             <motion.div
-              initial={{ opacity: 0, scale: 0.92, y: 14 }}
+              initial={{ opacity: 0, scale: 0.95, y: 24 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: 10 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-              className="glass-strong rounded-[26px] p-5 w-[min(480px,100%)] max-h-[88dvh] scroll-pane"
+              exit={{ opacity: 0, scale: 0.96, y: 18 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 32, mass: 0.85 }}
+              className={`glass-strong rounded-[26px] p-5 w-[min(480px,100%)] max-h-[86dvh] ${
+                modal === 'onboarding' || modal === 'editProfile' ? 'overflow-hidden' : 'scroll-pane'
+              }`}
             >
               {(modal === 'onboarding' || modal === 'editProfile') && (
                 <ProfileSetupModal
@@ -3047,7 +3127,12 @@ export default function StudySphereApp() {
                   hasPasswordAuth={Boolean(sessionUserId && sessionProvider === 'email')}
                   onClose={() => setModal('none')}
                   onSave={async (patch) => {
-                    setUser((u) => ({ ...u, ...patch }));
+                    try {
+                      localStorage.setItem(getOnboardedKey(sessionUserId), '1');
+                    } catch {
+                      // Ignore storage errors
+                    }
+                    setUser((u) => ({ ...u, ...patch, onboardingDone: true }));
                     if (sessionUserId) {
                       await syncProfilePrefs(sessionUserId, {
                         nickname: patch.nickname,
@@ -3060,7 +3145,7 @@ export default function StudySphereApp() {
                       });
                     }
                     setModal('none');
-                    toast(modal === 'onboarding' ? 'Welcome to StudySphere! 🚀' : 'Profile & track updated!');
+                    toast(modal === 'onboarding' ? 'Study track saved!' : 'Profile updated!');
                   }}
                   onChangePassword={handleChangePassword}
                   onToast={toast}

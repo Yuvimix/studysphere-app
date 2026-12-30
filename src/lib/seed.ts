@@ -14,9 +14,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
       tag: 'Official Free',
     },
   ],
-  proBannerEnabled: true,
-  proBannerTitle: 'StudySphere Pro (Optional · Phase 2)',
-  proBannerDesc: 'Core notes, PDFs, MCQs & XP stay 100% free. Optional supporter pack later.',
+  proBannerEnabled: false,
+  proBannerTitle: 'StudySphere Plus',
+  proBannerDesc: 'Support ongoing development with optional study packs.',
 };
 
 export const DEFAULT_USER: UserState = {
@@ -251,7 +251,7 @@ export const DEFAULT_DATA: AppData = {
         'm = -\\frac{v}{u}  (Linear Magnification)',
       ],
       pdfUrl: 'https://ncert.nic.in/textbook.php',
-      videoTitle: 'Ray Optics One-Shot Revision (Add YouTube Link in Admin)',
+      videoTitle: 'Ray Optics One-Shot Revision',
       videoUrl: '',
       audioTitle: '5-Min Ray Optics Formula Audio Recap',
       audioUrl: '',
@@ -536,8 +536,8 @@ export const DEFAULT_DATA: AppData = {
   notifications: [
     {
       id: 'n1',
-      title: 'Welcome to StudySphere! 🚀',
-      body: 'Pick your Class, Board & Stream to see tailored subjects, NCERT PDFs, formula flashcards & Mistake Book.',
+      title: 'Welcome to StudySphere',
+      body: 'Choose your Class, Board and Stream to see tailored chapters, formula sheets, flashcards and quizzes.',
       targetBoard: 'All',
       targetClass: 'All',
       time: 'Just now',
@@ -545,8 +545,8 @@ export const DEFAULT_DATA: AppData = {
     },
     {
       id: 'n2',
-      title: 'NCERT Official PDFs Ready',
-      body: 'Official Class 9–12 Hindi & English textbook links are available inside chapter notes (safe & zero storage cost).',
+      title: 'NCERT Textbooks Linked',
+      body: 'Official Class 9–12 Hindi & English NCERT PDF links are available inside chapter notes.',
       targetBoard: 'All',
       targetClass: 'All',
       time: '2h ago',
@@ -558,15 +558,6 @@ export const DEFAULT_DATA: AppData = {
     { id: 'boards', label: 'Board Exams (CBSE / UP)', targetDate: '2027-02-18' },
     { id: 'neet', label: 'NEET UG', targetDate: '2027-05-02' },
   ],
-  bugs: [
-    {
-      id: 'b1',
-      message: 'Sample feedback: Add Class 10 UP Board Hindi Science chapter MCQs next!',
-      pageHint: 'Study Hub',
-      time: '1d ago',
-      resolved: false,
-      reportType: 'bug',
-    },
-  ],
+  bugs: [],
   settings: DEFAULT_SETTINGS,
 };

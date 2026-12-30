@@ -89,21 +89,32 @@ export function ProfileSetupModal({
     } else {
       setNewPass('');
       setPassMsg('');
-      onToast('Password updated successfully!');
+      onToast('Password updated.');
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="font-bold text-[17px]">
-          {mode === 'onboarding' ? 'Welcome! Set Up Your Study Track' : 'Edit Profile & Study Track'}
-        </h3>
+    <form onSubmit={handleSubmit} className="flex flex-col max-h-[82dvh] -m-5">
+      {/* Header */}
+      <div
+        className="flex items-center justify-between px-5 pt-5 pb-3 shrink-0 border-b"
+        style={{ borderColor: 'var(--glass-border)' }}
+      >
+        <div>
+          <h3 className="font-bold text-[17px] leading-tight">
+            {mode === 'onboarding' ? 'Set Up Your Study Track' : 'Edit Profile'}
+          </h3>
+          {mode === 'onboarding' && (
+            <p className="text-[12px] mt-0.5" style={{ color: 'var(--text-dim)' }}>
+              You can change this anytime in Profile.
+            </p>
+          )}
+        </div>
         {mode === 'edit' && (
           <button
             type="button"
             onClick={onClose}
-            className="glass-btn w-9 h-9 rounded-full flex items-center justify-center"
+            className="glass-btn w-9 h-9 rounded-full flex items-center justify-center shrink-0"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
@@ -111,181 +122,208 @@ export function ProfileSetupModal({
         )}
       </div>
 
-      {/* Avatar Picker */}
-      <div>
-        <div className="text-[11px] font-bold uppercase mb-1.5" style={{ color: 'var(--text-dim)' }}>
-          Pick Avatar (Safe · No photo upload)
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {AVATARS.map((av) => (
-            <button
-              key={av}
-              type="button"
-              onClick={() => setAvatar(av)}
-              className="w-10 h-10 rounded-xl text-xl flex items-center justify-center transition-transform"
-              style={{
-                background: avatar === av ? 'var(--pill-active)' : 'var(--glass-soft)',
-                border: `1.5px solid ${avatar === av ? 'var(--accent-1)' : 'var(--glass-border)'}`,
-                transform: avatar === av ? 'scale(1.08)' : 'scale(1)',
-              }}
-            >
-              {av}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Nickname */}
-      <div>
-        <div className="text-[11px] font-bold uppercase mb-1" style={{ color: 'var(--text-dim)' }}>
-          Public Nickname (No phone / email)
-        </div>
-        <input
-          required
-          value={nick}
-          onChange={(e) => {
-            setNick(e.target.value);
-            if (err) setErr('');
-          }}
-          placeholder="e.g., Aarav_12JEE"
-          className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[13.5px]"
-        />
-        {err && <div className="text-[11.5px] font-semibold text-rose-600 mt-1">{err}</div>}
-      </div>
-
-      {/* Class */}
-      <div>
-        <div className="text-[11px] font-bold uppercase mb-1.5" style={{ color: 'var(--text-dim)' }}>
-          Class
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          {CLASSES.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setCls(c)}
-              className="glass-btn rounded-xl py-2 text-[12.5px] font-semibold"
-              style={
-                cls === c
-                  ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
-                  : undefined
-              }
-            >
-              {c}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Board */}
-      <div>
-        <div className="text-[11px] font-bold uppercase mb-1.5" style={{ color: 'var(--text-dim)' }}>
-          Board
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          {BOARDS.map((b) => (
-            <button
-              key={b}
-              type="button"
-              onClick={() => setBoard(b)}
-              className="glass-btn rounded-xl py-2 text-[12.5px] font-semibold"
-              style={
-                board === b
-                  ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
-                  : undefined
-              }
-            >
-              {b}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Stream (only for Class 11, 12, Dropper) */}
-      {isSeniorClass(cls) && (
+      {/* Scrollable body */}
+      <div className="scroll-pane flex-1 px-5 py-4 space-y-3.5">
+        {/* Symmetrical 5×2 Avatar Grid */}
         <div>
-          <div className="text-[11px] font-bold uppercase mb-1.5" style={{ color: 'var(--text-dim)' }}>
-            Stream
+          <div
+            className="text-[11px] font-bold uppercase tracking-wider mb-1.5"
+            style={{ color: 'var(--text-dim)' }}
+          >
+            Avatar
           </div>
-          <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-            {STREAMS.map((st) => (
+          <div className="grid grid-cols-5 gap-2">
+            {AVATARS.map((av) => (
               <button
-                key={st}
+                key={av}
                 type="button"
-                onClick={() => setStream(st)}
-                className="glass-btn rounded-xl py-2 text-[12px] font-semibold"
-                style={
-                  stream === st
-                    ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
-                    : undefined
-                }
+                onClick={() => setAvatar(av)}
+                className="h-11 rounded-2xl text-xl flex items-center justify-center transition-transform cursor-pointer"
+                style={{
+                  background: avatar === av ? 'var(--pill-active)' : 'var(--glass-soft)',
+                  border: `1.5px solid ${avatar === av ? 'var(--accent-1)' : 'var(--glass-border)'}`,
+                  transform: avatar === av ? 'scale(1.04)' : 'scale(1)',
+                }}
               >
-                {st}
+                {av}
               </button>
             ))}
           </div>
         </div>
-      )}
 
-      {/* Exam Focus */}
-      <div>
-        <div className="text-[11px] font-bold uppercase mb-1.5" style={{ color: 'var(--text-dim)' }}>
-          Exam Focus
+        {/* Nickname */}
+        <div>
+          <div
+            className="text-[11px] font-bold uppercase tracking-wider mb-1"
+            style={{ color: 'var(--text-dim)' }}
+          >
+            Nickname
+          </div>
+          <input
+            required
+            value={nick}
+            onChange={(e) => {
+              setNick(e.target.value);
+              if (err) setErr('');
+            }}
+            placeholder="Your study name"
+            className="glass-input w-full rounded-2xl px-3.5 min-h-[42px] text-[13.5px] font-medium"
+          />
+          {err && <div className="text-[11.5px] font-semibold text-rose-600 mt-1">{err}</div>}
         </div>
-        <div className="grid grid-cols-3 gap-2">
-          {availableExams.map((ex) => (
-            <button
-              key={ex}
-              type="button"
-              onClick={() => setExam(ex)}
-              className="glass-btn rounded-xl py-2 text-[12.5px] font-semibold"
-              style={
-                exam === ex
-                  ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
-                  : undefined
-              }
+
+        {/* Class */}
+        <div>
+          <div
+            className="text-[11px] font-bold uppercase tracking-wider mb-1.5"
+            style={{ color: 'var(--text-dim)' }}
+          >
+            Class
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {CLASSES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCls(c)}
+                className="glass-btn rounded-2xl min-h-[40px] px-2 text-[12.5px] font-semibold"
+                style={
+                  cls === c
+                    ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
+                    : undefined
+                }
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Board */}
+        <div>
+          <div
+            className="text-[11px] font-bold uppercase tracking-wider mb-1.5"
+            style={{ color: 'var(--text-dim)' }}
+          >
+            Board
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {BOARDS.map((b) => (
+              <button
+                key={b}
+                type="button"
+                onClick={() => setBoard(b)}
+                className="glass-btn rounded-2xl min-h-[40px] px-3 text-[12.5px] font-semibold"
+                style={
+                  board === b
+                    ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
+                    : undefined
+                }
+              >
+                {b}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Stream */}
+        {isSeniorClass(cls) && (
+          <div>
+            <div
+              className="text-[11px] font-bold uppercase tracking-wider mb-1.5"
+              style={{ color: 'var(--text-dim)' }}
             >
-              {ex}
-            </button>
-          ))}
+              Stream
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+              {STREAMS.map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStream(st)}
+                  className="glass-btn rounded-2xl min-h-[40px] px-2 text-[12px] font-semibold"
+                  style={
+                    stream === st
+                      ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
+                      : undefined
+                  }
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Exam Focus */}
+        <div>
+          <div
+            className="text-[11px] font-bold uppercase tracking-wider mb-1.5"
+            style={{ color: 'var(--text-dim)' }}
+          >
+            Exam Focus
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {availableExams.map((ex) => (
+              <button
+                key={ex}
+                type="button"
+                onClick={() => setExam(ex)}
+                className="glass-btn rounded-2xl min-h-[40px] px-2 text-[12.5px] font-semibold"
+                style={
+                  exam === ex
+                    ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
+                    : undefined
+                }
+              >
+                {ex}
+              </button>
+            ))}
+          </div>
         </div>
+
+        {/* Change Password */}
+        {mode === 'edit' && hasPasswordAuth && onChangePassword && (
+          <div className="pt-3 border-t space-y-2" style={{ borderColor: 'var(--glass-border)' }}>
+            <div className="flex items-center gap-1.5 text-[12px] font-bold">
+              <KeyRound className="w-3.5 h-3.5" style={{ color: 'var(--accent-1)' }} />
+              Change Password
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                value={newPass}
+                onChange={(e) => setNewPass(e.target.value)}
+                placeholder="New password (6+ chars)"
+                className="glass-input flex-1 rounded-2xl px-3.5 min-h-[40px] text-[12.5px]"
+              />
+              <button
+                type="button"
+                disabled={passBusy}
+                onClick={handlePasswordUpdate}
+                className="glass-btn rounded-full px-4 min-h-[40px] text-[12px] font-bold shrink-0"
+              >
+                {passBusy ? '...' : 'Update'}
+              </button>
+            </div>
+            {passMsg && <div className="text-[11.5px] text-rose-600">{passMsg}</div>}
+          </div>
+        )}
       </div>
 
-      <button
-        type="submit"
-        disabled={saving}
-        className="primary-btn w-full rounded-full py-2.5 text-[13.5px] font-bold disabled:opacity-60"
+      {/* Sticky Footer Action Bar — never clipped! */}
+      <div
+        className="sticky bottom-0 px-5 pt-3 pb-4 shrink-0 border-t safe-bottom"
+        style={{ borderColor: 'var(--glass-border)', background: 'var(--glass-strong)' }}
       >
-        {saving ? 'Saving...' : mode === 'onboarding' ? 'Start Learning 🚀' : 'Save Profile & Track'}
-      </button>
-
-      {/* Change Password section inside Edit Profile */}
-      {mode === 'edit' && hasPasswordAuth && onChangePassword && (
-        <div className="pt-3 border-t space-y-2" style={{ borderColor: 'var(--glass-border)' }}>
-          <div className="flex items-center gap-1.5 text-[12px] font-bold">
-            <KeyRound className="w-3.5 h-3.5" style={{ color: 'var(--accent-1)' }} />
-            Change Password
-          </div>
-          <div className="flex gap-2">
-            <input
-              type="password"
-              value={newPass}
-              onChange={(e) => setNewPass(e.target.value)}
-              placeholder="New password (min 6 chars)"
-              className="glass-input flex-1 rounded-xl px-3 py-2 text-[12.5px]"
-            />
-            <button
-              type="button"
-              disabled={passBusy}
-              onClick={handlePasswordUpdate}
-              className="glass-btn rounded-full px-4 py-2 text-[12px] font-bold shrink-0"
-            >
-              {passBusy ? '...' : 'Update'}
-            </button>
-          </div>
-          {passMsg && <div className="text-[11.5px] text-rose-600">{passMsg}</div>}
-        </div>
-      )}
+        <button
+          type="submit"
+          disabled={saving}
+          className="primary-btn w-full rounded-full min-h-[46px] text-[14px] font-bold disabled:opacity-60"
+        >
+          {saving ? 'Saving...' : mode === 'onboarding' ? 'Start Learning' : 'Save Changes'}
+        </button>
+      </div>
     </form>
   );
 }
@@ -309,7 +347,7 @@ export function ShareCardModal({
         await navigator.share({ title: 'StudySphere', text });
         return;
       } catch {
-        // User cancelled or unsupported
+        // Cancelled
       }
     }
     window.open(buildWhatsAppShareUrl(text), '_blank', 'noopener,noreferrer');
@@ -318,9 +356,9 @@ export function ShareCardModal({
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      onToast('Share text copied!');
+      onToast('Copied!');
     } catch {
-      onToast('Could not copy automatically.');
+      onToast('Could not copy text.');
     }
   };
 
@@ -341,25 +379,25 @@ export function ShareCardModal({
         style={{ background: 'linear-gradient(135deg,#0ea5e9 0%,#0d9488 55%,#10b981 100%)' }}
       >
         <div className="text-[11px] font-bold uppercase tracking-widest opacity-85">StudySphere</div>
-        <div className="text-3xl font-extrabold">{badge}</div>
+        <div className="text-3xl font-extrabold tabular-nums">{badge}</div>
         <div className="text-[13px] opacity-95 whitespace-pre-line">{text}</div>
       </div>
       <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
           onClick={handleCopy}
-          className="glass-btn rounded-full py-2.5 text-[12.5px] font-bold flex items-center justify-center gap-1.5"
+          className="glass-btn rounded-full min-h-[44px] text-[12.5px] font-bold flex items-center justify-center gap-1.5"
         >
           <Copy className="w-3.5 h-3.5" />
-          Copy Text
+          Copy
         </button>
         <button
           type="button"
           onClick={handleNativeShare}
-          className="primary-btn rounded-full py-2.5 text-[12.5px] font-bold flex items-center justify-center gap-1.5"
+          className="primary-btn rounded-full min-h-[44px] text-[12.5px] font-bold flex items-center justify-center gap-1.5"
         >
           <Share2 className="w-3.5 h-3.5" />
-          WhatsApp / Share
+          Share
         </button>
       </div>
     </div>
@@ -388,7 +426,7 @@ export function ChapterRequestModal({
   };
 
   return (
-    <form onSubmit={handle} className="space-y-3">
+    <form onSubmit={handle} className="space-y-3.5">
       <div className="flex items-center justify-between">
         <h3 className="font-bold text-[17px]">Request a Chapter</h3>
         <button
@@ -400,21 +438,20 @@ export function ChapterRequestModal({
         </button>
       </div>
       <p className="text-[12.5px]" style={{ color: 'var(--text-sub)' }}>
-        Tell us which chapter, notes, or MCQs you need for <b>{trackLabel}</b>. It goes straight to the
-        StudySphere Admin inbox!
+        Which chapter or topic do you need for <b>{trackLabel}</b>?
       </p>
       <textarea
         required
         rows={3}
         value={msg}
         onChange={(e) => setMsg(e.target.value)}
-        placeholder="e.g., Class 12 Accountancy Partnership Basics notes & MCQs..."
-        className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[13px]"
+        placeholder="e.g., Class 12 Accountancy Partnership notes"
+        className="glass-input w-full rounded-2xl px-3.5 py-2.5 text-[13px]"
       />
       <button
         type="submit"
         disabled={busy}
-        className="primary-btn w-full rounded-full py-2.5 text-[13px] font-bold flex items-center justify-center gap-1.5"
+        className="primary-btn w-full rounded-full min-h-[44px] text-[13px] font-bold flex items-center justify-center gap-1.5"
       >
         <Send className="w-3.5 h-3.5" />
         {busy ? 'Sending...' : 'Send Request'}

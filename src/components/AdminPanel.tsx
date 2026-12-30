@@ -34,7 +34,6 @@ import {
   Bell,
   BookMarked,
   CalendarClock,
-  CheckCircle2,
   Download,
   Edit3,
   Eye,
@@ -271,7 +270,7 @@ export default function AdminPanel({
       title: chTitle.trim(),
       hiTitle: chHiTitle.trim() || chTitle.trim(),
       duration: '15 min read',
-      summary: chSummary.trim() || 'Added via Zero-Code Admin Panel.',
+      summary: chSummary.trim() || 'Notes coming soon.',
       formulas: chFormulas
         .split('\n')
         .map((x) => x.trim())
@@ -406,9 +405,9 @@ export default function AdminPanel({
             Back
           </button>
           <div className="min-w-0">
-            <div className="font-bold text-[15px] truncate">StudySphere Zero-Code Admin</div>
-            <div className="text-[11px] truncate" style={{ color: 'var(--accent-2)' }}>
-              {isLiveSupabase ? 'Protected by server-side access control (RLS)' : 'Demo Mode · Local preview'}
+            <div className="font-bold text-[15px] truncate">Admin Panel</div>
+            <div className="text-[11.5px] truncate" style={{ color: 'var(--text-dim)' }}>
+              Content, quizzes &amp; students
             </div>
           </div>
         </div>
@@ -665,8 +664,8 @@ export default function AdminPanel({
 
                   {isLiveSupabase && !adminStats && (
                     <div className="text-[12px]" style={{ color: 'var(--text-dim)' }}>
-                      Run <code>supabase/migration_all_remaining.sql</code> in Supabase SQL Editor to activate
-                      live user stats, streams, app banner settings, and anti-cheat analytics.
+                      Run <code>part1_tables.sql</code> → <code>part4_seed_subjects.sql</code> in Supabase SQL
+                      Editor to enable live user stats.
                     </div>
                   )}
                 </div>
@@ -1683,15 +1682,6 @@ export default function AdminPanel({
                   </div>
                 </div>
               )}
-
-              {/* Subtle status footer */}
-              <div
-                className="flex items-center justify-center gap-1.5 text-[11px]"
-                style={{ color: 'var(--text-dim)' }}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" style={{ color: 'var(--accent-2)' }} />
-                All changes sync directly with Supabase when configured.
-              </div>
             </div>
           </div>
         </>

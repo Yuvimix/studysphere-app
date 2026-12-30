@@ -421,7 +421,7 @@ export default function ChapterReader({
                         )}
                       </div>
 
-                      <p className="leading-relaxed" style={{ fontSize: `${noteFontSize}px` }}>
+                      <p className="leading-[1.7] max-w-[68ch]" style={{ fontSize: `${noteFontSize}px` }}>
                         {chapter.summary}
                       </p>
 
@@ -495,8 +495,8 @@ export default function ChapterReader({
                             <Play className="w-7 h-7 ml-1" />
                           </button>
                           <div className="font-bold text-[14.5px] mt-3">{chapter.videoTitle}</div>
-                          <div className="text-[12px] mt-1" style={{ color: 'var(--text-sub)' }}>
-                            Paste a YouTube link in Admin Panel to embed automatically (₹0 storage cost!).
+                          <div className="text-[12.5px] mt-1" style={{ color: 'var(--text-sub)' }}>
+                            Video lecture coming soon.
                           </div>
                         </div>
                       )}
