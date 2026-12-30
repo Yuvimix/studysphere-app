@@ -64,6 +64,7 @@ test('No raw HTML injection, admin email leak, or dev clutter copy in UI compone
     'src/components/ChapterReader.tsx',
     'src/components/MathText.tsx',
     'src/components/ProfileModals.tsx',
+    'src/components/SplashAndAuth.tsx',
     'src/components/WeeklyChart.tsx',
     'src/components/SubjectIcon.tsx',
   ]) {

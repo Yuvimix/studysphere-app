@@ -109,11 +109,13 @@ import AdminPanel from './AdminPanel';
 import ChapterReader from './ChapterReader';
 import MathText from './MathText';
 import { ChapterRequestModal, ProfileSetupModal, QuickTrackModal, ShareCardModal } from './ProfileModals';
+import { AuthGate, SplashScreen } from './SplashAndAuth';
 import SubjectIcon from './SubjectIcon';
 import WeeklyChart from './WeeklyChart';
 
 const USER_KEY_PREFIX = 'studysphere_user_v2_';
 const ONBOARDED_KEY_PREFIX = 'studysphere_onboarded_v1_';
+const TERMS_KEY = 'studysphere_terms_accepted_v1';
 const DATA_KEY = 'studysphere_data_v1';
 const getUserKey = (uid?: string | null) => `${USER_KEY_PREFIX}${uid || 'guest'}`;
 const getOnboardedKey = (uid?: string | null) => `${ONBOARDED_KEY_PREFIX}${uid || 'guest'}`;
@@ -144,6 +146,10 @@ export default function StudySphereApp() {
   const [user, setUser] = useState<UserState>(DEFAULT_USER);
   const [data, setData] = useState<AppData>(DEFAULT_DATA);
   const [hydrated, setHydrated] = useState(false);
+  const [splashDone, setSplashDone] = useState(false);
+  const [authResolved, setAuthResolved] = useState(!isSupabaseConfigured);
+  const [localDemoSignedIn, setLocalDemoSignedIn] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
 
   const [tabIdx, setTabIdx] = useState(0);
@@ -322,6 +328,18 @@ export default function StudySphereApp() {
     }
     setHydrated(true);
 
+    try {
+      if (localStorage.getItem(TERMS_KEY)) {
+        setTermsAccepted(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    const prefersReduced =
+      typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const splashTimer = window.setTimeout(() => setSplashDone(true), prefersReduced ? 300 : 1250);
+
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker
         .register('/sw.js')
@@ -339,6 +357,7 @@ export default function StudySphereApp() {
         })
         .catch(() => {});
     }
+    return () => window.clearTimeout(splashTimer);
   }, [loadLocalUser]);
 
   // Apply theme & Lite Mode attributes
@@ -498,9 +517,15 @@ export default function StudySphereApp() {
       if (!cancelled) setIsSyncing(false);
     };
 
-    sb.auth.getSession().then(({ data: sessionData }) => {
-      hydrateForSession(sessionData.session);
-    });
+    sb.auth
+      .getSession()
+      .then(({ data: sessionData }) => {
+        if (!cancelled) setAuthResolved(true);
+        hydrateForSession(sessionData.session);
+      })
+      .catch(() => {
+        if (!cancelled) setAuthResolved(true);
+      });
 
     const { data: authListener } = sb.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
@@ -624,14 +649,33 @@ export default function StudySphereApp() {
         if (showAdmin) return setShowAdmin(false);
         if (activeSubjectId) return setActiveSubjectId(null);
       }
-      if (!activeChapterId && !showAdmin && modal === 'none') {
+      if (
+        splashDone &&
+        authResolved &&
+        (isSupabaseConfigured ? Boolean(sessionUserId) : localDemoSignedIn) &&
+        !activeChapterId &&
+        !showAdmin &&
+        modal === 'none'
+      ) {
         if (e.key === 'ArrowRight') goTab(tabIdx + 1);
         if (e.key === 'ArrowLeft') goTab(tabIdx - 1);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [modal, showNotifs, activeChapterId, showAdmin, activeSubjectId, tabIdx, goTab]);
+  }, [
+    modal,
+    showNotifs,
+    activeChapterId,
+    showAdmin,
+    activeSubjectId,
+    tabIdx,
+    goTab,
+    splashDone,
+    authResolved,
+    sessionUserId,
+    localDemoSignedIn,
+  ]);
 
   const levelInfo = useMemo(() => getLevelInfo(user.xp), [user.xp]);
   const activeTab = NAV_ITEMS[tabIdx].id;
@@ -951,10 +995,23 @@ export default function StudySphereApp() {
     }
   };
 
+  const handleToggleTerms = useCallback((next: boolean) => {
+    setTermsAccepted(next);
+    try {
+      if (next) localStorage.setItem(TERMS_KEY, new Date().toISOString());
+      else localStorage.removeItem(TERMS_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
     setAuthMsg('');
+    if (!termsAccepted) {
+      return setAuthError('Please accept Terms & Conditions and Privacy Policy first.');
+    }
     const email = authEmail.trim();
     const nickCheck = validateNickname(authNick || 'Student');
     const nick = nickCheck.valid ? nickCheck.value : 'Student';
@@ -962,8 +1019,9 @@ export default function StudySphereApp() {
 
     if (!sb) {
       setUser((u) => ({ ...u, nickname: nick, email }));
-      toast(`Profile updated: ${nick}`);
-      setModal('none');
+      setLocalDemoSignedIn(true);
+      setModal(user.onboardingDone ? 'none' : 'onboarding');
+      toast(`Welcome, ${nick}!`);
       return;
     }
 
@@ -1058,6 +1116,13 @@ export default function StudySphereApp() {
     if (sb) await sb.auth.signOut();
     setSessionUserId(null);
     setSessionEmail('');
+    setLocalDemoSignedIn(false);
+    setTermsAccepted(false);
+    try {
+      localStorage.removeItem(TERMS_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     setIsAdminVerified(false);
     setAdminStats(null);
     setShowAdmin(false);
@@ -1082,12 +1147,15 @@ export default function StudySphereApp() {
     try {
       localStorage.removeItem(getUserKey(uid));
       localStorage.removeItem(getOnboardedKey(uid));
+      localStorage.removeItem(TERMS_KEY);
       localStorage.removeItem(DATA_KEY);
     } catch {
       // Ignore storage errors
     }
     setSessionUserId(null);
     setSessionEmail('');
+    setLocalDemoSignedIn(false);
+    setTermsAccepted(false);
     setIsAdminVerified(false);
     setAdminStats(null);
     setShowAdmin(false);
@@ -1197,12 +1265,49 @@ export default function StudySphereApp() {
     setModal('share');
   };
 
+  const showSplash = !splashDone || !authResolved;
+  const needsAuthGate = isSupabaseConfigured ? !sessionUserId : !localDemoSignedIn;
+
   return (
     <div
       data-lang={user.lang}
       className="fixed inset-0 flex overflow-hidden"
       style={{ background: 'var(--bg-base)' }}
     >
+      {/* Smooth App Logo Splash Intro + Mandatory Auth Gate */}
+      <AnimatePresence>
+        {showSplash && <SplashScreen key="studysphere-splash" />}
+        {!showSplash && needsAuthGate && (
+          <AuthGate
+            key="studysphere-auth-gate"
+            isSupabaseConfigured={isSupabaseConfigured}
+            authMode={authMode}
+            setAuthMode={setAuthMode}
+            authNick={authNick}
+            setAuthNick={setAuthNick}
+            authEmail={authEmail}
+            setAuthEmail={setAuthEmail}
+            authPassword={authPassword}
+            setAuthPassword={setAuthPassword}
+            showPassword={showPassword}
+            setShowPassword={setShowPassword}
+            authBusy={authBusy}
+            authError={authError}
+            authMsg={authMsg}
+            termsAccepted={termsAccepted}
+            onToggleTerms={handleToggleTerms}
+            onClearMessages={() => {
+              setAuthError('');
+              setAuthMsg('');
+            }}
+            onGoogleSignIn={handleGoogleSignIn}
+            onEmailAuth={handleEmailAuth}
+            onForgotPassword={handleForgotPassword}
+            onResendVerification={handleResendVerification}
+          />
+        )}
+      </AnimatePresence>
+
       {/* Subtle Celebration Confetti Burst */}
       {confettiBurst > 0 && (
         <div key={confettiBurst} className="fixed inset-0 pointer-events-none z-[95]" aria-hidden="true">

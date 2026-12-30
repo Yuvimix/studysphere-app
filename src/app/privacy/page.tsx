@@ -16,7 +16,7 @@ export default function PrivacyPage() {
           </Link>
         </div>
         <p className="text-[12.5px]" style={{ color: 'var(--text-dim)' }}>
-          Last updated: December 29, 2026 · Designed to be minor-safe &amp; DPDP-friendly (India)
+          Last updated: December 30, 2026 · Designed to be minor-safe &amp; DPDP-friendly (India)
         </p>
 
         <section className="space-y-2 text-[14px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
