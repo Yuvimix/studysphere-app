@@ -98,6 +98,7 @@ jobs:
           cd cap-build
           npm install --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/app@7 @capacitor/browser@7 @capacitor/status-bar@7
           npx cap add android
+          npx cap sync android
 
       - name: Configure deep-link callback for Google Sign-In
         run: |
@@ -105,13 +106,15 @@ jobs:
           manifest_path = "cap-build/android/app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r", encoding="utf-8") as f:
               xml = f.read()
-          intent = """            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="app.studysphere.android" android:host="auth" />
-            </intent-filter>
-        </activity>"""
+          intent = "\n".join([
+              "            <intent-filter>",
+              '                <action android:name="android.intent.action.VIEW" />',
+              '                <category android:name="android.intent.category.DEFAULT" />',
+              '                <category android:name="android.intent.category.BROWSABLE" />',
+              '                <data android:scheme="app.studysphere.android" android:host="auth" />',
+              "            </intent-filter>",
+              "        </activity>",
+          ])
           if "app.studysphere.android" not in xml:
               xml = xml.replace("        </activity>", intent, 1)
           with open(manifest_path, "w", encoding="utf-8") as f:
