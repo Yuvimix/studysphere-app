@@ -17,10 +17,16 @@ test('PWA manifest includes 192, 512, and maskable PNG icons that exist', () => 
   }
 });
 
-test('Self-hosted Plus Jakarta Sans and Noto Sans Devanagari fonts are loaded', () => {
+test('Self-hosted Plus Jakarta Sans and Noto Sans Devanagari fonts are bundled locally', () => {
   const layout = fs.readFileSync(path.join(root, 'src', 'app', 'layout.tsx'), 'utf8');
-  assert.match(layout, /Plus_Jakarta_Sans/);
-  assert.match(layout, /Noto_Sans_Devanagari/);
+  assert.match(layout, /next\/font\/local/);
+  assert.match(layout, /plus-jakarta-sans-latin\.woff2/);
+  assert.match(layout, /noto-sans-devanagari\.woff2/);
+  for (const fontFile of ['plus-jakarta-sans-latin.woff2', 'noto-sans-devanagari.woff2']) {
+    const fp = path.join(root, 'src', 'app', 'fonts', fontFile);
+    assert.ok(fs.existsSync(fp), `Missing font file: ${fontFile}`);
+    assert.ok(fs.statSync(fp).size > 10000, `Font file looks empty: ${fontFile}`);
+  }
 });
 
 test('Public legal and error pages exist for Play Store readiness', () => {

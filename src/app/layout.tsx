@@ -1,17 +1,17 @@
 import type { Metadata, Viewport } from 'next';
-import { Noto_Sans_Devanagari, Plus_Jakarta_Sans } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
+const plusJakarta = localFont({
+  src: './fonts/plus-jakarta-sans-latin.woff2',
+  weight: '400 800',
   variable: '--font-sans',
   display: 'swap',
 });
 
-const notoDevanagari = Noto_Sans_Devanagari({
-  subsets: ['devanagari'],
-  weight: ['400', '500', '600', '700'],
+const notoDevanagari = localFont({
+  src: './fonts/noto-sans-devanagari.woff2',
+  weight: '400 700',
   variable: '--font-devanagari',
   display: 'swap',
 });
