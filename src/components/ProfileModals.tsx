@@ -7,6 +7,7 @@ import {
   STREAMS,
   buildWhatsAppShareUrl,
   formatStudentTrack,
+  getActiveExams,
   getTrackOptionsForClass,
   isSeniorClass,
   resolveActiveTrackId,
@@ -37,11 +38,13 @@ export function ProfileSetupModal({
   const [nick, setNick] = useState(user.nickname || 'Student');
   const [avatar, setAvatar] = useState(user.avatar || '🎓');
   const [cls, setCls] = useState(user.selectedClass || 'Class 12');
-  const [trackId, setTrackId] = useState<'cbse-board' | 'up-board' | 'jee' | 'neet'>(() =>
+  const [trackId, setTrackId] = useState<string>(() =>
     resolveActiveTrackId(
       user.selectedClass || 'Class 12',
       user.selectedBoard || 'CBSE',
       user.selectedExam || 'Boards',
+      user.selectedStream,
+      getActiveExams(user),
     ),
   );
   const [stream, setStream] = useState(user.selectedStream || 'PCM');
@@ -85,6 +88,14 @@ export function ProfileSetupModal({
       selectedBoard: activeTrack.board,
       selectedStream: effectiveStream,
       selectedExam: activeTrack.exam,
+      selectedExams: getActiveExams({
+        ...user,
+        selectedClass: cls,
+        selectedBoard: activeTrack.board,
+        selectedStream: effectiveStream,
+        selectedExam: activeTrack.exam,
+        selectedExams: activeTrack.exams,
+      }),
       lang,
       onboardingDone: true,
     });
@@ -531,11 +542,13 @@ export function QuickTrackModal({
   onOpenFullProfile: () => void;
 }) {
   const [cls, setCls] = useState(user.selectedClass || 'Class 12');
-  const [trackId, setTrackId] = useState<'cbse-board' | 'up-board' | 'jee' | 'neet'>(() =>
+  const [trackId, setTrackId] = useState<string>(() =>
     resolveActiveTrackId(
       user.selectedClass || 'Class 12',
       user.selectedBoard || 'CBSE',
       user.selectedExam || 'Boards',
+      user.selectedStream,
+      getActiveExams(user),
     ),
   );
   const [stream, setStream] = useState(user.selectedStream || 'PCM');
@@ -565,6 +578,14 @@ export function QuickTrackModal({
       selectedBoard: activeTrack.board,
       selectedStream: effectiveStream,
       selectedExam: activeTrack.exam,
+      selectedExams: getActiveExams({
+        ...user,
+        selectedClass: cls,
+        selectedBoard: activeTrack.board,
+        selectedStream: effectiveStream,
+        selectedExam: activeTrack.exam,
+        selectedExams: activeTrack.exams,
+      }),
       lang,
     });
     setSaving(false);

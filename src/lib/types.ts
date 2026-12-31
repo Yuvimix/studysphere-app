@@ -42,6 +42,12 @@ export interface Chapter {
   audioTitle: string;
   audioUrl: string;
   audioLength: string;
+  /** Exams this chapter was matched for (populated by the deduped student chapter view). */
+  matchedExams?: string[];
+  /** Stable identity across Board / JEE / NEET copies of the same NCERT chapter. */
+  masterKey?: string;
+  /** All catalog chapter IDs merged into this row, for progress lookup. */
+  aliasIds?: string[];
 }
 
 export interface McqItem {
@@ -62,6 +68,10 @@ export interface McqItem {
   correctIndex: number; // -1 when fetched from public_mcqs (graded server-side)
   explanation: string;
   serverGraded?: boolean;
+  /** Real previous-year-question metadata; PYQ view only shows MCQs with a year. */
+  pyqYear?: number;
+  pyqExam?: string;
+  pyqShift?: string;
 }
 
 export interface Flashcard {
@@ -171,6 +181,8 @@ export interface UserState {
   selectedBoard: string;
   selectedStream?: string;
   selectedExam: string;
+  /** Active exams for combined tracks (e.g. Board + JEE, or Dropper JEE + NEET). */
+  selectedExams?: string[];
   onboardingDone?: boolean;
   lastStudyDate?: string;
   studyDays?: string[];

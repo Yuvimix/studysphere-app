@@ -1,5 +1,6 @@
 import { DEFAULT_DATA } from './seed';
 import type { Chapter, Subject } from './types';
+import { chapterMatchesTrack, getActiveExams, hasChapterContent, type TrackUser } from './utils';
 
 export interface SyllabusChapterPreset {
   num: string;
@@ -694,19 +695,19 @@ function buildBaseCatalogChapters(): Chapter[] {
       num: meta.preset.num,
       title: meta.preset.title,
       hiTitle: meta.preset.hiTitle,
-      duration: sample?.duration || '15 min read',
+      duration: '',
       summary:
         sample?.summary ||
-        `${meta.classLevel} (${boardLabel}) · ${subjName} — ${meta.preset.title} (${meta.preset.hiTitle}). Full NCERT syllabus notes, formula sheet, audio recap & MCQs.`,
+        `${meta.classLevel} (${boardLabel}) · ${subjName} — ${meta.preset.title} (${meta.preset.hiTitle}). Chapter title from the syllabus catalog; notes, PDF, video, audio and MCQs have not been uploaded yet.`,
       formulas: sample?.formulas || [],
       pdfUrl: sample?.pdfUrl || '',
       formulaPdfUrl: sample?.formulaPdfUrl || '',
       imageUrl: sample?.imageUrl || '',
-      videoTitle: sample?.videoTitle || `${meta.preset.title} — One-Shot Revision`,
-      videoUrl: sample?.videoUrl || '',
-      audioTitle: sample?.audioTitle || `${meta.preset.title} — Audio Recap`,
-      audioUrl: sample?.audioUrl || '',
-      audioLength: sample?.audioLength || '04:00',
+      videoTitle: '',
+      videoUrl: '',
+      audioTitle: '',
+      audioUrl: '',
+      audioLength: '',
     });
   };
 
@@ -832,4 +833,59 @@ export function buildFullSyllabusChapters(customChapters: Chapter[] = []): Chapt
     if (!seenIds.has(ch.id)) extras.push(ch);
   }
   return extras.length > 0 ? [...extras, ...merged] : merged;
+}
+
+/**
+ * Stable identity of a chapter across Board / JEE / NEET copies of the same NCERT unit.
+ * Used so a student sees each chapter once with all matched exam tags, not 2-3 duplicate rows.
+ */
+export function getMasterChapterKey(ch: Chapter): string {
+  const norm = (s: string) =>
+    s
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9\u0900-\u097F]+/g, '');
+  return `${ch.subjectId}|${ch.classLevel}|${norm(ch.num)}|${norm(ch.title)}`;
+}
+
+/**
+ * Returns the deduplicated, track-filtered chapter list for one student.
+ * Each chapter appears once, carrying every exam it belongs to in `matchedExams`.
+ */
+export function getStudentChapters(allChapters: Chapter[], user: TrackUser): Chapter[] {
+  const activeExams = getActiveExams(user);
+  const groups = new Map<string, Chapter[]>();
+  for (const ch of allChapters) {
+    if (
+      !chapterMatchesTrack(
+        ch,
+        user.selectedBoard,
+        user.selectedClass,
+        user.selectedStream,
+        user.selectedExam,
+        activeExams,
+      )
+    ) {
+      continue;
+    }
+    const key = getMasterChapterKey(ch);
+    const bucket = groups.get(key);
+    if (bucket) bucket.push(ch);
+    else groups.set(key, [ch]);
+  }
+  const out: Chapter[] = [];
+  for (const [key, bucket] of groups.entries()) {
+    const representative =
+      bucket.find((c) => hasChapterContent(c)) ||
+      bucket.find((c) => c.board === user.selectedBoard) ||
+      bucket[0];
+    const matchedExams = Array.from(new Set(bucket.map((c) => c.examFocus || 'Boards')));
+    out.push({
+      ...representative,
+      masterKey: key,
+      matchedExams,
+      aliasIds: bucket.map((c) => c.id),
+    });
+  }
+  return out;
 }

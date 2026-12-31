@@ -180,7 +180,7 @@ export async function fetchRemoteContent(isAdmin: boolean): Promise<Partial<AppD
       videoUrl: c.video_url || '',
       audioTitle: c.audio_title || '',
       audioUrl: c.audio_url || '',
-      audioLength: c.audio_length || '04:00',
+      audioLength: c.audio_length || '',
     }));
   }
 

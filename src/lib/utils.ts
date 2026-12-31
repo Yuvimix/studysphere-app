@@ -33,18 +33,30 @@ export function getStreamsForClass(cls: string): readonly string[] {
   return STREAMS;
 }
 
+export const JEE_SUBJECT_IDS = ['phy', 'chem', 'math'] as const;
+export const NEET_SUBJECT_IDS = ['phy', 'chem', 'bio'] as const;
+
+export const STREAM_SUBJECT_IDS: Record<string, readonly string[]> = {
+  PCM: ['phy', 'chem', 'math', 'eng', 'hin', 'cs'],
+  PCB: ['phy', 'chem', 'bio', 'eng', 'hin'],
+  PCMB: ['phy', 'chem', 'math', 'bio', 'eng', 'hin', 'cs'],
+  Commerce: ['math', 'eng', 'hin', 'cs', 'acc', 'bst', 'eco'],
+  Arts: ['eng', 'hin', 'eco', 'hist', 'geo', 'pol', 'soc'],
+};
+
 export function getExamsForTrack(cls: string, stream?: string): readonly string[] {
   if (cls && cls !== 'All' && !isSeniorClass(cls)) return ['Boards'];
   if (cls === 'Dropper') {
-    if (stream === 'PCM') return ['JEE', 'CUET', 'Boards'];
-    if (stream === 'PCB') return ['NEET', 'CUET', 'Boards'];
-    return ['JEE', 'NEET', 'CUET', 'Boards'];
+    if (stream === 'PCM') return ['JEE'];
+    if (stream === 'PCB') return ['NEET'];
+    if (stream === 'PCMB') return ['JEE', 'NEET'];
+    return ['JEE', 'NEET'];
   }
-  if (stream === 'PCM') return ['Boards', 'JEE', 'CUET'];
-  if (stream === 'PCB') return ['Boards', 'NEET', 'CUET'];
-  if (stream === 'PCMB') return ['Boards', 'JEE', 'NEET', 'CUET'];
-  if (stream === 'Commerce' || stream === 'Arts') return ['Boards', 'CUET'];
-  return EXAMS;
+  if (stream === 'PCM') return ['Boards', 'JEE'];
+  if (stream === 'PCB') return ['Boards', 'NEET'];
+  if (stream === 'PCMB') return ['Boards', 'JEE', 'NEET'];
+  if (stream === 'Commerce' || stream === 'Arts') return ['Boards'];
+  return ['Boards', 'JEE', 'NEET'];
 }
 
 export const DEFAULT_EXAM_COUNTDOWNS: ExamCountdown[] = [
@@ -57,61 +69,186 @@ export const DEFAULT_EXAM_COUNTDOWNS: ExamCountdown[] = [
 ];
 
 export interface StudentTrackOption {
-  id: 'cbse-board' | 'up-board' | 'jee' | 'neet';
+  id: string;
   label: string;
   hiLabel: string;
   board: string;
+  /** Primary exam kept for legacy fields / leaderboard labels. */
   exam: string;
+  /** Every exam included in this track (Board + JEE / NEET / both). */
+  exams: string[];
+  stream?: string;
   lockedStream?: string;
+}
+
+function boardTrackId(board: string, exams: string[]): string {
+  const prefix = board === 'UP Board' ? 'up-board' : 'cbse-board';
+  if (exams.includes('JEE') && exams.includes('NEET')) return `${prefix}-jee-neet`;
+  if (exams.includes('JEE')) return `${prefix}-jee`;
+  if (exams.includes('NEET')) return `${prefix}-neet`;
+  return prefix;
+}
+
+function sameExamSet(a: readonly string[], b: readonly string[]): boolean {
+  const setA = new Set(a);
+  const setB = new Set(b);
+  return setA.size === setB.size && [...setA].every((x) => setB.has(x));
 }
 
 export function getTrackOptionsForClass(cls: string): StudentTrackOption[] {
   if (cls === 'Class 9' || cls === 'Class 10') {
     return [
-      { id: 'cbse-board', label: 'CBSE Board', hiLabel: 'CBSE बोर्ड', board: 'CBSE', exam: 'Boards' },
-      { id: 'up-board', label: 'UP Board', hiLabel: 'UP बोर्ड', board: 'UP Board', exam: 'Boards' },
+      {
+        id: 'cbse-board',
+        label: 'CBSE Board',
+        hiLabel: 'CBSE बोर्ड',
+        board: 'CBSE',
+        exam: 'Boards',
+        exams: ['Boards'],
+      },
+      {
+        id: 'up-board',
+        label: 'UP Board',
+        hiLabel: 'UP बोर्ड',
+        board: 'UP Board',
+        exam: 'Boards',
+        exams: ['Boards'],
+      },
     ];
   }
   if (cls === 'Dropper') {
     return [
       {
-        id: 'jee',
-        label: 'JEE (PCM)',
-        hiLabel: 'JEE (PCM)',
+        id: 'dropper-pcm',
+        label: 'JEE (Pure PCM)',
+        hiLabel: 'JEE (शुद्ध PCM)',
         board: 'CBSE',
         exam: 'JEE',
+        exams: ['JEE'],
         lockedStream: 'PCM',
       },
       {
-        id: 'neet',
-        label: 'NEET (PCB)',
-        hiLabel: 'NEET (PCB)',
+        id: 'dropper-pcb',
+        label: 'NEET (Pure PCB)',
+        hiLabel: 'NEET (शुद्ध PCB)',
         board: 'CBSE',
         exam: 'NEET',
+        exams: ['NEET'],
         lockedStream: 'PCB',
+      },
+      {
+        id: 'dropper-pcmb',
+        label: 'JEE + NEET (PCMB)',
+        hiLabel: 'JEE + NEET (PCMB)',
+        board: 'CBSE',
+        exam: 'JEE',
+        exams: ['JEE', 'NEET'],
+        lockedStream: 'PCMB',
       },
     ];
   }
-  return [
-    { id: 'cbse-board', label: 'CBSE Board', hiLabel: 'CBSE बोर्ड', board: 'CBSE', exam: 'Boards' },
-    { id: 'up-board', label: 'UP Board', hiLabel: 'UP बोर्ड', board: 'UP Board', exam: 'Boards' },
-    { id: 'jee', label: 'JEE (PCM)', hiLabel: 'JEE (PCM)', board: 'CBSE', exam: 'JEE', lockedStream: 'PCM' },
-    {
-      id: 'neet',
-      label: 'NEET (PCB)',
-      hiLabel: 'NEET (PCB)',
-      board: 'CBSE',
-      exam: 'NEET',
-      lockedStream: 'PCB',
-    },
-  ];
+  const boards = ['CBSE', 'UP Board'] as const;
+  const options: StudentTrackOption[] = [];
+  for (const board of boards) {
+    const key = board === 'UP Board' ? 'UP' : 'CBSE';
+    options.push({
+      id: boardTrackId(board, ['Boards']),
+      label: `${key} Board`,
+      hiLabel: `${key} बोर्ड`,
+      board,
+      exam: 'Boards',
+      exams: ['Boards'],
+    });
+  }
+  for (const board of boards) {
+    const key = board === 'UP Board' ? 'UP' : 'CBSE';
+    options.push(
+      {
+        id: boardTrackId(board, ['Boards', 'JEE']),
+        label: `${key} Board + JEE (PCM)`,
+        hiLabel: `${key} बोर्ड + JEE (PCM)`,
+        board,
+        exam: 'JEE',
+        exams: ['Boards', 'JEE'],
+        lockedStream: 'PCM',
+      },
+      {
+        id: boardTrackId(board, ['Boards', 'NEET']),
+        label: `${key} Board + NEET (PCB)`,
+        hiLabel: `${key} बोर्ड + NEET (PCB)`,
+        board,
+        exam: 'NEET',
+        exams: ['Boards', 'NEET'],
+        lockedStream: 'PCB',
+      },
+      {
+        id: boardTrackId(board, ['Boards', 'JEE', 'NEET']),
+        label: `${key} Board + JEE + NEET (PCMB)`,
+        hiLabel: `${key} बोर्ड + JEE + NEET (PCMB)`,
+        board,
+        exam: 'JEE',
+        exams: ['Boards', 'JEE', 'NEET'],
+        lockedStream: 'PCMB',
+      },
+    );
+  }
+  return options;
 }
 
-export function resolveActiveTrackId(cls: string, board: string, exam: string): StudentTrackOption['id'] {
-  if (exam === 'JEE') return 'jee';
-  if (exam === 'NEET') return 'neet';
-  if (cls === 'Dropper') return board === 'UP Board' ? 'jee' : 'jee';
-  return board === 'UP Board' ? 'up-board' : 'cbse-board';
+export type TrackUser = Pick<
+  UserState,
+  'selectedClass' | 'selectedBoard' | 'selectedStream' | 'selectedExam' | 'selectedExams'
+>;
+
+/** Active exams for a student, including legacy accounts saved with a single selectedExam. */
+export function getActiveExams(user: TrackUser): string[] {
+  const cls = user.selectedClass || 'Class 12';
+  if (cls === 'Class 9' || cls === 'Class 10') return ['Boards'];
+  if (cls === 'Dropper') {
+    const saved = (user.selectedExams || []).filter((e) => e === 'JEE' || e === 'NEET');
+    if (saved.length > 0) return Array.from(new Set(saved));
+    if (user.selectedStream === 'PCMB') return ['JEE', 'NEET'];
+    if (user.selectedStream === 'PCB' || user.selectedExam === 'NEET') return ['NEET'];
+    return ['JEE'];
+  }
+  const saved = (user.selectedExams || []).filter((e) => e === 'Boards' || e === 'JEE' || e === 'NEET');
+  if (saved.length > 0) {
+    const out = saved.includes('Boards') ? [...saved] : ['Boards', ...saved];
+    if (user.selectedStream === 'PCMB') out.push('JEE', 'NEET');
+    return Array.from(new Set(out));
+  }
+  const out = ['Boards'];
+  if (user.selectedExam === 'JEE') out.push('JEE');
+  else if (user.selectedExam === 'NEET') out.push('NEET');
+  if (user.selectedStream === 'PCMB') out.push('JEE', 'NEET');
+  return Array.from(new Set(out));
+}
+
+export function resolveActiveTrackId(
+  cls: string,
+  board: string,
+  exam: string,
+  stream?: string,
+  exams?: string[],
+): string {
+  const options = getTrackOptionsForClass(cls);
+  if (exams && exams.length > 0) {
+    const exact = options.find(
+      (o) =>
+        o.board === board && sameExamSet(o.exams, exams) && (!o.lockedStream || o.lockedStream === stream),
+    );
+    if (exact) return exact.id;
+    const byExams = options.find((o) => o.board === board && sameExamSet(o.exams, exams));
+    if (byExams) return byExams.id;
+  }
+  if (cls === 'Dropper') {
+    if (exam === 'NEET') return 'dropper-pcb';
+    return 'dropper-pcm';
+  }
+  if (exam === 'JEE' || exam === 'NEET') {
+    return boardTrackId(board, stream === 'PCMB' ? ['Boards', 'JEE', 'NEET'] : ['Boards', exam]);
+  }
+  return boardTrackId(board, ['Boards']);
 }
 
 export function mergeDefaultCountdowns(existing: ExamCountdown[]): ExamCountdown[] {
@@ -128,22 +265,58 @@ export function mergeDefaultCountdowns(existing: ExamCountdown[]): ExamCountdown
   });
 }
 
-export function formatShortTrack(cls: string, board: string, stream?: string, exam?: string): string {
+export function formatShortTrack(
+  cls: string,
+  board: string,
+  stream?: string,
+  exam?: string,
+  exams?: string[],
+): string {
   const shortCls =
     cls === 'Dropper' ? 'Dropper' : cls.replace('Class ', '') + (cls.startsWith('Class ') ? 'th' : '');
-  if (exam === 'JEE') return `${shortCls} · JEE`;
-  if (exam === 'NEET') return `${shortCls} · NEET`;
+  const active = exams?.length ? exams : exam ? [exam] : ['Boards'];
+  const competitive = active.filter((e) => e === 'JEE' || e === 'NEET');
+  if (cls === 'Dropper') {
+    return [
+      shortCls,
+      ...competitive,
+      stream || (competitive.length > 1 ? 'PCMB' : competitive[0] === 'JEE' ? 'PCM' : 'PCB'),
+    ].join(' · ');
+  }
+  const hasBoard = active.includes('Boards');
   const shortBoard = board === 'UP Board' ? 'UP' : board;
-  const parts = [shortCls, shortBoard];
-  if (isSeniorClass(cls) && stream) parts.push(stream);
+  const parts = [shortCls];
+  if (hasBoard) parts.push(shortBoard);
+  if (competitive.length > 0) parts.push(competitive.join(' + '));
+  else if (isSeniorClass(cls) && stream) parts.push(stream);
   return parts.join(' · ');
 }
 
-export function formatStudentTrack(cls: string, board: string, stream?: string, exam?: string): string {
-  if (exam === 'JEE') return `${cls} · JEE (PCM)`;
-  if (exam === 'NEET') return `${cls} · NEET (PCB)`;
-  const parts = [cls, board];
-  if (isSeniorClass(cls) && stream) parts.push(stream);
+export function formatStudentTrack(
+  cls: string,
+  board: string,
+  stream?: string,
+  exam?: string,
+  exams?: string[],
+): string {
+  const active = exams?.length ? exams : exam ? [exam] : ['Boards'];
+  const competitive = active.filter((e) => e === 'JEE' || e === 'NEET');
+  if (cls === 'Dropper') {
+    const tag =
+      competitive.length > 1 ? 'JEE + NEET (PCMB)' : competitive[0] === 'NEET' ? 'NEET (PCB)' : 'JEE (PCM)';
+    return `${cls} · ${tag}`;
+  }
+  const parts = [cls];
+  if (active.includes('Boards')) parts.push(board);
+  if (competitive.length > 0) {
+    parts.push(
+      competitive.length > 1
+        ? `${competitive.join(' + ')} (PCMB)`
+        : `${competitive[0]} (${competitive[0] === 'JEE' ? 'PCM' : 'PCB'})`,
+    );
+  } else if (isSeniorClass(cls) && stream) {
+    parts.push(stream);
+  }
   return parts.join(' · ');
 }
 
@@ -197,22 +370,107 @@ export function validateNickname(raw: string): { valid: boolean; value: string; 
   return { valid: true, value: cleaned };
 }
 
+interface TrackMeta {
+  subjectId: string;
+  examFocus: string;
+  board: string;
+  classLevel: string;
+  stream?: string;
+  published?: boolean;
+}
+
+function activeExamsFrom(exam?: string, exams?: string[]): string[] {
+  if (exams && exams.length > 0) return exams;
+  if (exam) return [exam];
+  return ['Boards'];
+}
+
+function matchesTrackMeta(
+  item: TrackMeta,
+  board: string,
+  cls: string,
+  stream: string | undefined,
+  active: readonly string[],
+): boolean {
+  if (item.published === false) return false;
+  const classOk =
+    cls === 'Dropper'
+      ? !item.classLevel ||
+        item.classLevel === 'All' ||
+        item.classLevel === 'Dropper' ||
+        item.classLevel === 'Class 11' ||
+        item.classLevel === 'Class 12'
+      : !item.classLevel || item.classLevel === 'All' || item.classLevel === cls;
+  if (!classOk) return false;
+
+  const hasBoard = active.includes('Boards');
+  const hasJee = active.includes('JEE');
+  const hasNeet = active.includes('NEET');
+  const itemExam = item.examFocus || 'Boards';
+
+  // Regular Class 11/12 gets Board + JEE/NEET together; Dropper gets only competitive exams.
+  if (itemExam === 'Boards' && !(hasBoard && cls !== 'Dropper')) return false;
+  if (itemExam === 'JEE' && !hasJee) return false;
+  if (itemExam === 'NEET' && !hasNeet) return false;
+  if (itemExam === 'All' && cls === 'Dropper' && !hasJee && !hasNeet) return false;
+
+  if (itemExam === 'Boards' || itemExam === 'All') {
+    if (item.board && item.board !== 'All' && item.board !== board) return false;
+  }
+
+  const allowedSubjects = new Set<string>();
+  if (hasBoard && cls !== 'Dropper' && isSeniorClass(cls) && stream && STREAM_SUBJECT_IDS[stream]) {
+    for (const id of STREAM_SUBJECT_IDS[stream]) allowedSubjects.add(id);
+  }
+  if (hasJee) for (const id of JEE_SUBJECT_IDS) allowedSubjects.add(id);
+  if (hasNeet) for (const id of NEET_SUBJECT_IDS) allowedSubjects.add(id);
+  if (allowedSubjects.size > 0 && !allowedSubjects.has(item.subjectId)) return false;
+
+  if (
+    hasBoard &&
+    cls !== 'Dropper' &&
+    isSeniorClass(cls) &&
+    stream &&
+    item.stream &&
+    item.stream !== 'All' &&
+    item.stream !== stream
+  ) {
+    if (item.stream === 'PCMB' && (stream === 'PCM' || stream === 'PCB')) return true;
+    if (stream === 'PCMB' && (item.stream === 'PCM' || item.stream === 'PCB')) return true;
+    return false;
+  }
+  return true;
+}
+
 export function subjectMatchesTrack(
   s: Subject,
   board: string,
   cls: string,
   stream?: string,
   exam?: string,
+  exams?: string[],
 ): boolean {
+  const active = activeExamsFrom(exam, exams);
+  if (cls === 'Dropper') {
+    const hasJee = active.includes('JEE');
+    const hasNeet = active.includes('NEET');
+    if (hasJee && hasNeet) return ['phy', 'chem', 'math', 'bio'].includes(s.id);
+    if (hasNeet) return (NEET_SUBJECT_IDS as readonly string[]).includes(s.id);
+    return (JEE_SUBJECT_IDS as readonly string[]).includes(s.id);
+  }
   if (isSeniorClass(cls)) {
-    if (exam === 'JEE') return ['phy', 'chem', 'math'].includes(s.id);
-    if (exam === 'NEET') return ['phy', 'chem', 'bio'].includes(s.id);
+    const allowed = new Set<string>();
+    if (active.includes('Boards') && stream && STREAM_SUBJECT_IDS[stream]) {
+      for (const id of STREAM_SUBJECT_IDS[stream]) allowed.add(id);
+    } else if (active.includes('Boards') && !stream) {
+      for (const ids of Object.values(STREAM_SUBJECT_IDS)) for (const id of ids) allowed.add(id);
+    }
+    if (active.includes('JEE')) for (const id of JEE_SUBJECT_IDS) allowed.add(id);
+    if (active.includes('NEET')) for (const id of NEET_SUBJECT_IDS) allowed.add(id);
+    return allowed.has(s.id);
   }
   if (s.boards && s.boards.length > 0 && !s.boards.includes(board)) return false;
   if (s.classes && s.classes.length > 0 && !s.classes.includes(cls)) return false;
-  if (isSeniorClass(cls) && stream && s.streams && s.streams.length > 0 && !s.streams.includes(stream)) {
-    return false;
-  }
   return true;
 }
 
@@ -222,62 +480,44 @@ export function chapterMatchesTrack(
   cls: string,
   stream?: string,
   exam?: string,
+  exams?: string[],
 ): boolean {
-  if (ch.published === false) return false;
-  const isCompetitive = isSeniorClass(cls) && (exam === 'JEE' || exam === 'NEET');
-
-  // Strict exam isolation: Board students never get JEE/NEET; JEE never gets Boards/NEET; NEET never gets Boards/JEE
-  const chExam = ch.examFocus || 'Boards';
-  if (exam === 'JEE') {
-    if (chExam !== 'JEE' && chExam !== 'All') return false;
-  } else if (exam === 'NEET') {
-    if (chExam !== 'NEET' && chExam !== 'All') return false;
-  } else if (chExam === 'JEE' || chExam === 'NEET') {
-    return false;
-  }
-
-  // Class match (Droppers cover Class 11 + Class 12 syllabus)
-  const classOk =
-    cls === 'Dropper'
-      ? !ch.classLevel ||
-        ch.classLevel === 'All' ||
-        ch.classLevel === 'Dropper' ||
-        ch.classLevel === 'Class 11' ||
-        ch.classLevel === 'Class 12'
-      : !ch.classLevel || ch.classLevel === 'All' || ch.classLevel === cls;
-  if (!classOk) return false;
-
-  // Board match (strict for Board tracks; national competitive exams allow CBSE/All)
-  if (!isCompetitive) {
-    const boardOk = !ch.board || ch.board === 'All' || ch.board === board;
-    if (!boardOk) return false;
-  } else if (ch.board && ch.board !== 'All' && ch.board !== 'CBSE' && ch.board !== board) {
-    return false;
-  }
-
-  // Stream match for Class 11/12/Dropper
-  if (
-    isSeniorClass(cls) &&
-    !isCompetitive &&
-    stream &&
-    ch.stream &&
-    ch.stream !== stream &&
-    ch.stream !== 'All'
-  ) {
-    if (ch.stream === 'PCMB' && (stream === 'PCM' || stream === 'PCB')) return true;
-    if (stream === 'PCMB' && (ch.stream === 'PCM' || ch.stream === 'PCB')) return true;
-    return false;
-  }
-  return true;
+  return matchesTrackMeta(ch, board, cls, stream, activeExamsFrom(exam, exams));
 }
 
-export function getMatchingCountdownId(cls: string, board: string, exam?: string): string {
-  if (exam === 'JEE') return 'jee';
-  if (exam === 'NEET') return 'neet';
-  if (cls === 'Class 9' || cls === 'Class 10') {
-    return board === 'UP Board' ? 'up-10' : 'cbse-10';
+export function mcqMatchesTrack(
+  m: McqItem,
+  board: string,
+  cls: string,
+  stream?: string,
+  exam?: string,
+  exams?: string[],
+): boolean {
+  return matchesTrackMeta(m, board, cls, stream, activeExamsFrom(exam, exams));
+}
+
+export function getMatchingCountdownIds(
+  cls: string,
+  board: string,
+  exam?: string,
+  exams?: string[],
+): string[] {
+  const active = activeExamsFrom(exam, exams);
+  if (cls === 'Class 9' || cls === 'Class 10') return [board === 'UP Board' ? 'up-10' : 'cbse-10'];
+  const ids: string[] = [];
+  if (cls === 'Dropper') {
+    if (active.includes('JEE')) ids.push('jee');
+    if (active.includes('NEET')) ids.push('neet');
+    return ids.length > 0 ? ids : ['jee'];
   }
-  return board === 'UP Board' ? 'up-12' : 'cbse-12';
+  if (active.includes('Boards')) ids.push(board === 'UP Board' ? 'up-12' : 'cbse-12');
+  if (active.includes('JEE')) ids.push('jee');
+  if (active.includes('NEET')) ids.push('neet');
+  return ids.length > 0 ? ids : [board === 'UP Board' ? 'up-12' : 'cbse-12'];
+}
+
+export function getMatchingCountdownId(cls: string, board: string, exam?: string, exams?: string[]): string {
+  return getMatchingCountdownIds(cls, board, exam, exams)[0];
 }
 
 export function countdownMatchesTrack(
@@ -285,9 +525,44 @@ export function countdownMatchesTrack(
   cls: string,
   boardOrStream?: string,
   exam?: string,
+  exams?: string[],
 ): boolean {
   const board = boardOrStream === 'UP Board' || boardOrStream === 'CBSE' ? boardOrStream : 'CBSE';
-  return cd.id === getMatchingCountdownId(cls, board, exam);
+  return getMatchingCountdownIds(cls, board, exam, exams).includes(cd.id);
+}
+
+const DEVANAGARI_RE = /[\u0900-\u097F]/;
+
+export function hasDevanagari(text: string): boolean {
+  return DEVANAGARI_RE.test(text || '');
+}
+
+export function getChapterContentMedium(ch: Chapter): LangMode {
+  // Ignore the parenthesised Hindi title embedded in catalog summaries.
+  const body = (ch.summary || '').replace(/\([^)]*[\u0900-\u097F][^)]*\)/g, '');
+  return hasDevanagari(`${ch.title} ${body}`) ? 'hi' : 'en';
+}
+
+export function getChapterDisplayTitle(ch: Chapter, medium?: LangMode): string {
+  if (medium === 'hi') return ch.hiTitle || ch.title;
+  if (medium === 'en') return ch.title || ch.hiTitle;
+  return ch.title || ch.hiTitle;
+}
+
+export function getMediumOrderedChapters<T extends Chapter>(chapters: T[], medium: LangMode): T[] {
+  return [...chapters].sort(
+    (a, b) => Number(getChapterContentMedium(b) === medium) - Number(getChapterContentMedium(a) === medium),
+  );
+}
+
+export function hasChapterContent(ch: Chapter): boolean {
+  return Boolean(
+    ch.pdfUrl ||
+      ch.formulaPdfUrl ||
+      ch.videoUrl ||
+      ch.audioUrl ||
+      (ch.summary && !ch.summary.includes('not been uploaded yet')),
+  );
 }
 
 export function getLevelInfo(xp: number) {
@@ -357,6 +632,15 @@ export function getSyllabusStatus(chapterId: string, user: UserState): SyllabusS
   const doneCount = Number(note) + Number(video) + Number(audio);
   if (doneCount >= 2 || (note && audio)) return 'mastered';
   if (doneCount === 1 || user.lastChapterId === chapterId) return 'reading';
+  return 'not_started';
+}
+
+/** Progress for a deduped student chapter row (checks all catalog copies of that chapter). */
+export function getChapterSyllabusStatus(ch: Chapter, user: UserState): SyllabusStatus {
+  const ids = ch.aliasIds && ch.aliasIds.length > 0 ? ch.aliasIds : [ch.id];
+  const statuses = ids.map((id) => getSyllabusStatus(id, user));
+  if (statuses.includes('mastered')) return 'mastered';
+  if (statuses.includes('reading')) return 'reading';
   return 'not_started';
 }
 
@@ -515,8 +799,22 @@ export function parseBulkMcqs(rawText: string, defaults: BulkMcqDefaults): McqIt
     if (cols.length < 6) continue;
     if (i === 0 && cols[0].toLowerCase() === 'question') continue;
 
-    const [q, a, b, c, d, rawCorrect, exp = '', rawDiff = 'medium', rawLang = 'en'] = cols;
+    const [
+      q,
+      a,
+      b,
+      c,
+      d,
+      rawCorrect,
+      exp = '',
+      rawDiff = 'medium',
+      rawLang = 'en',
+      rawPyqYear = '',
+      rawPyqExam = '',
+      rawPyqShift = '',
+    ] = cols;
     if (!q || !a || !b || !c || !d) continue;
+    const pyqYear = /^\d{4}$/.test(rawPyqYear.trim()) ? Number(rawPyqYear.trim()) : undefined;
 
     let correctIndex = 0;
     const cUp = rawCorrect.toUpperCase();
@@ -545,6 +843,14 @@ export function parseBulkMcqs(rawText: string, defaults: BulkMcqDefaults): McqIt
       options: [a, b, c, d],
       correctIndex,
       explanation: exp || 'Added via Bulk MCQ Importer.',
+      ...(pyqYear
+        ? {
+            tag: 'PYQ' as const,
+            pyqYear,
+            pyqExam: rawPyqExam.trim() || undefined,
+            pyqShift: rawPyqShift.trim() || undefined,
+          }
+        : {}),
     });
   }
   return result;

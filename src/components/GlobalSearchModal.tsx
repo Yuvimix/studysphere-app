@@ -123,7 +123,7 @@ export default function GlobalSearchModal({
                           {c.num}: {isHindi ? c.hiTitle : c.title}
                         </div>
                         <div className="text-[12px] truncate" style={{ color: 'var(--text-dim)' }}>
-                          {c.classLevel} · {c.board}
+                          {c.classLevel} · {c.matchedExams?.join(' + ') || c.examFocus || c.board}
                           {c.pdfUrl || c.formulaPdfUrl ? ' · PDF' : ''}
                         </div>
                       </div>

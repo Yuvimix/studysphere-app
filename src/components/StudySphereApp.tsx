@@ -47,7 +47,12 @@ import {
 } from '@/lib/offlineStore';
 import { DEFAULT_DATA, DEFAULT_SETTINGS, DEFAULT_USER } from '@/lib/seed';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
-import { buildFullSyllabusChapters, isCatalogChapterId, mergeAllSubjects } from '@/lib/syllabus';
+import {
+  buildFullSyllabusChapters,
+  getStudentChapters,
+  isCatalogChapterId,
+  mergeAllSubjects,
+} from '@/lib/syllabus';
 import type {
   AdminStats,
   AppData,
@@ -64,7 +69,6 @@ import type {
 } from '@/lib/types';
 import {
   ADMIN_EMAIL,
-  chapterMatchesTrack,
   computeLocalStreakUpdate,
   countdownMatchesTrack,
   daysUntil,
@@ -72,10 +76,14 @@ import {
   formatExamDate,
   formatShortTrack,
   formatStudentTrack,
+  getActiveExams,
+  getChapterDisplayTitle,
+  getChapterSyllabusStatus,
   getLevelInfo,
-  getSyllabusStatus,
+  getMediumOrderedChapters,
   getTodayKey,
   maskEmail,
+  mcqMatchesTrack,
   mergeDefaultCountdowns,
   sanitizeHttpsUrl,
   subjectMatchesTrack,
@@ -164,7 +172,8 @@ type ModalKind =
   | 'recovery'
   | 'deleteConfirm'
   | 'share'
-  | 'xpGuide';
+  | 'xpGuide'
+  | 'pyq';
 
 export default function StudySphereApp() {
   const [user, setUser] = useState<UserState>(DEFAULT_USER);
@@ -916,12 +925,18 @@ export default function StudySphereApp() {
   const levelInfo = useMemo(() => getLevelInfo(user.xp), [user.xp]);
   const activeTab = NAV_ITEMS[tabIdx].id;
 
-  const isHindi = user.lang === 'hi';
+  const contentMedium = user.contentMedium || user.lang;
+  const isHindi = contentMedium === 'hi';
+  const activeExams = useMemo(
+    () => getActiveExams(user),
+    [user.selectedClass, user.selectedBoard, user.selectedStream, user.selectedExam, user.selectedExams],
+  );
   const trackLabel = formatStudentTrack(
     user.selectedClass,
     user.selectedBoard,
     user.selectedStream,
     user.selectedExam,
+    activeExams,
   );
 
   // Full auto-seeded catalog merged with Supabase/Admin overrides (keeps localStorage lean)
@@ -937,16 +952,29 @@ export default function StudySphereApp() {
   // Track-filtered Subjects, Countdowns, Chapters, MCQs, Notifications
   const visibleSubjects = useMemo(() => {
     return catalogData.subjects.filter((s) =>
-      subjectMatchesTrack(s, user.selectedBoard, user.selectedClass, user.selectedStream, user.selectedExam),
+      subjectMatchesTrack(
+        s,
+        user.selectedBoard,
+        user.selectedClass,
+        user.selectedStream,
+        user.selectedExam,
+        activeExams,
+      ),
     );
-  }, [catalogData.subjects, user.selectedBoard, user.selectedClass, user.selectedStream, user.selectedExam]);
+  }, [
+    catalogData.subjects,
+    user.selectedBoard,
+    user.selectedClass,
+    user.selectedStream,
+    user.selectedExam,
+    activeExams,
+  ]);
 
   const visibleCountdowns = useMemo(() => {
-    const filtered = data.countdowns.filter((cd) =>
-      countdownMatchesTrack(cd, user.selectedClass, user.selectedBoard, user.selectedExam),
+    return data.countdowns.filter((cd) =>
+      countdownMatchesTrack(cd, user.selectedClass, user.selectedBoard, user.selectedExam, activeExams),
     );
-    return filtered.slice(0, 1);
-  }, [data.countdowns, user.selectedClass, user.selectedBoard, user.selectedExam]);
+  }, [data.countdowns, user.selectedClass, user.selectedBoard, user.selectedExam, activeExams]);
 
   const visibleNotifications = useMemo(() => {
     if (showAllNotifs) return data.notifications;
@@ -962,38 +990,56 @@ export default function StudySphereApp() {
     [visibleNotifications],
   );
 
-  const filteredChapters = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    return catalogData.chapters.filter((c) => {
-      if (
-        !chapterMatchesTrack(
-          c,
+  // One row per master chapter, deduped across Board / JEE / NEET, ordered by real content medium.
+  const studentChapters = useMemo(
+    () => getMediumOrderedChapters(getStudentChapters(catalogData.chapters, user), contentMedium),
+    [catalogData.chapters, user, contentMedium],
+  );
+
+  const trackMcqs = useMemo(
+    () =>
+      data.mcqs.filter((m) =>
+        mcqMatchesTrack(
+          m,
           user.selectedBoard,
           user.selectedClass,
           user.selectedStream,
           user.selectedExam,
-        )
-      ) {
-        return false;
-      }
+          activeExams,
+        ),
+      ),
+    [data.mcqs, user.selectedBoard, user.selectedClass, user.selectedStream, user.selectedExam, activeExams],
+  );
+
+  // Global search only ever sees this student's own track content.
+  const searchData = useMemo<AppData>(
+    () => ({
+      ...data,
+      chapters: studentChapters,
+      mcqs: trackMcqs,
+      flashcards: data.flashcards.filter((f) => visibleSubjects.some((s) => s.id === f.subjectId)),
+    }),
+    [data, studentChapters, trackMcqs, visibleSubjects],
+  );
+
+  const pyqMcqs = useMemo(
+    () => trackMcqs.filter((m) => m.tag === 'PYQ' && typeof m.pyqYear === 'number'),
+    [trackMcqs],
+  );
+
+  const filteredChapters = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    return studentChapters.filter((c) => {
       if (activeSubjectId && c.subjectId !== activeSubjectId) return false;
       if (!q) return true;
       return (
+        getChapterDisplayTitle(c, contentMedium).toLowerCase().includes(q) ||
         c.title.toLowerCase().includes(q) ||
         c.hiTitle.toLowerCase().includes(q) ||
-        c.summary.toLowerCase().includes(q) ||
-        c.board.toLowerCase().includes(q)
+        c.summary.toLowerCase().includes(q)
       );
     });
-  }, [
-    catalogData.chapters,
-    user.selectedBoard,
-    user.selectedClass,
-    user.selectedStream,
-    user.selectedExam,
-    activeSubjectId,
-    searchQuery,
-  ]);
+  }, [studentChapters, activeSubjectId, searchQuery, contentMedium]);
 
   const activeChapter = useMemo(
     () => catalogData.chapters.find((c) => c.id === activeChapterId) || null,
@@ -1005,26 +1051,8 @@ export default function StudySphereApp() {
   );
   const siblingChapters = useMemo(() => {
     if (!activeChapter) return [];
-    return catalogData.chapters.filter(
-      (c) =>
-        c.subjectId === activeChapter.subjectId &&
-        c.published !== false &&
-        chapterMatchesTrack(
-          c,
-          user.selectedBoard,
-          user.selectedClass,
-          user.selectedStream,
-          user.selectedExam,
-        ),
-    );
-  }, [
-    catalogData.chapters,
-    activeChapter,
-    user.selectedBoard,
-    user.selectedClass,
-    user.selectedStream,
-    user.selectedExam,
-  ]);
+    return studentChapters.filter((c) => c.subjectId === activeChapter.subjectId);
+  }, [studentChapters, activeChapter]);
   const activeSubject = useMemo(
     () =>
       catalogData.subjects.find(
@@ -1033,114 +1061,48 @@ export default function StudySphereApp() {
     [catalogData.subjects, activeChapter, menuChapter, activeSubjectId],
   );
 
-  // Track-locked Continue Studying: never leak a Board chapter to JEE/NEET or vice versa!
+  // Track-scoped Continue Studying: uses only this student's deduped chapters.
   const resumeChapter = useMemo(() => {
     if (user.lastChapterId) {
-      const found = catalogData.chapters.find(
-        (c) =>
-          c.id === user.lastChapterId &&
-          chapterMatchesTrack(
-            c,
-            user.selectedBoard,
-            user.selectedClass,
-            user.selectedStream,
-            user.selectedExam,
-          ),
-      );
+      const found = studentChapters.find((c) => c.id === user.lastChapterId);
       if (found) return found;
     }
-    return (
-      catalogData.chapters.find((c) =>
-        chapterMatchesTrack(
-          c,
-          user.selectedBoard,
-          user.selectedClass,
-          user.selectedStream,
-          user.selectedExam,
-        ),
-      ) || null
-    );
-  }, [
-    catalogData.chapters,
-    user.lastChapterId,
-    user.selectedBoard,
-    user.selectedClass,
-    user.selectedStream,
-    user.selectedExam,
-  ]);
+    return studentChapters[0] || null;
+  }, [studentChapters, user.lastChapterId]);
 
   const quizPool = useMemo(() => {
-    let base = data.mcqs.filter((m) => m.published !== false);
+    let base = trackMcqs;
     if (mistakeMode) {
       base = base.filter((m) => user.mistakeIds.includes(m.id));
       if (mistakeSubject !== 'all') base = base.filter((m) => m.subjectId === mistakeSubject);
       return base;
     }
-    const trackFiltered = base.filter(
-      (m) =>
-        (m.board === 'All' || m.board === user.selectedBoard) &&
-        (m.classLevel === 'All' || m.classLevel === user.selectedClass),
-    );
-    return trackFiltered.length > 0 ? trackFiltered : base;
-  }, [data.mcqs, mistakeMode, mistakeSubject, user.mistakeIds, user.selectedBoard, user.selectedClass]);
+    const mediumPool = base.filter((m) => m.language === contentMedium);
+    return mediumPool.length > 0 ? mediumPool : base;
+  }, [trackMcqs, mistakeMode, mistakeSubject, user.mistakeIds, contentMedium]);
 
+  // Percent is calculated only over this student's own subjects & deduped chapters.
   const syllabusMasteredPct = useMemo(() => {
-    const relevant = catalogData.chapters.filter(
-      (c) =>
-        c.published !== false &&
-        chapterMatchesTrack(
-          c,
-          user.selectedBoard,
-          user.selectedClass,
-          user.selectedStream,
-          user.selectedExam,
-        ),
-    );
+    const ownSubjectIds = new Set(visibleSubjects.map((s) => s.id));
+    const relevant = studentChapters.filter((c) => ownSubjectIds.has(c.subjectId));
     if (relevant.length === 0) return 0;
-    const mastered = relevant.filter((c) => getSyllabusStatus(c.id, user) === 'mastered').length;
+    const mastered = relevant.filter((c) => getChapterSyllabusStatus(c, user) === 'mastered').length;
     return Math.round((mastered / relevant.length) * 100);
-  }, [catalogData.chapters, user]);
+  }, [studentChapters, visibleSubjects, user]);
 
   const leaderboard = useMemo<LeaderboardEntry[]>(() => {
-    const base =
-      remoteBoard && remoteBoard.length > 0
-        ? remoteBoard
-        : [
-            { nickname: 'Riya_12JEE', avatar: '🚀', cls: 'Class 12 · JEE', xp: 490 },
-            { nickname: 'Kabir_NEET', avatar: '🔬', cls: 'Class 12 · NEET', xp: 380 },
-            { nickname: 'Ananya_UP', avatar: '📚', cls: 'Class 10 · UP Board', xp: 295 },
-            {
-              nickname: `${user.nickname} (You)`,
-              avatar: user.avatar || '🎓',
-              cls:
-                user.selectedExam === 'JEE' || user.selectedExam === 'NEET'
-                  ? `${user.selectedClass} · ${user.selectedExam}`
-                  : `${user.selectedClass} · ${user.selectedBoard}`,
-              xp: user.xp,
-              isMe: true,
-            },
-            { nickname: 'Devansh_9', avatar: '⚡', cls: 'Class 9 · CBSE', xp: 110 },
-          ].sort((a, b) => b.xp - a.xp);
+    // Never fabricate competitor rows: only real live Supabase leaderboard entries.
+    const base = remoteBoard || [];
     const visible = user.hideOnLeaderboard ? base.filter((s) => !s.isMe) : base;
     if (lbScope === 'track') {
-      const targetTag =
-        user.selectedExam === 'JEE' || user.selectedExam === 'NEET' ? user.selectedExam : user.selectedBoard;
+      const allowedTags = activeExams.map((e) => (e === 'Boards' ? user.selectedBoard : e));
       return visible.filter(
-        (s) => s.isMe || (s.cls.includes(user.selectedClass) && s.cls.includes(targetTag)),
+        (s) =>
+          s.isMe || (s.cls.includes(user.selectedClass) && allowedTags.some((tag) => s.cls.includes(tag))),
       );
     }
     return visible;
-  }, [
-    remoteBoard,
-    user.nickname,
-    user.avatar,
-    user.selectedClass,
-    user.selectedBoard,
-    user.selectedExam,
-    user.xp,
-    user.hideOnLeaderboard,
-    lbScope,
-  ]);
+  }, [remoteBoard, user.hideOnLeaderboard, lbScope, activeExams, user.selectedClass, user.selectedBoard]);
 
   const openChapter = (chId: string, initialTab: ChapterTab = 'notes') => {
     setChapterInitialTab(initialTab);
@@ -1804,6 +1766,7 @@ export default function StudySphereApp() {
                   user.selectedBoard,
                   user.selectedStream,
                   user.selectedExam,
+                  activeExams,
                 )}
               </span>
               <ChevronDown className="w-3.5 h-3.5 opacity-60 shrink-0" />
@@ -1820,7 +1783,12 @@ export default function StudySphereApp() {
               <Search className="w-4 h-4" />
             </button>
             <button
-              onClick={() => setUser((u) => ({ ...u, lang: u.lang === 'en' ? 'hi' : 'en' }))}
+              onClick={() =>
+                setUser((u) => {
+                  const next = (u.contentMedium || u.lang) === 'hi' ? 'en' : 'hi';
+                  return { ...u, lang: next, contentMedium: next };
+                })
+              }
               className="glass-btn rounded-full min-w-[34px] sm:min-w-[38px] h-8 sm:h-9 px-2 sm:px-2.5 text-[12.5px] sm:text-[13.5px] font-bold flex items-center justify-center shrink-0"
             >
               {isHindi ? 'EN' : 'हिं'}
@@ -2116,26 +2084,32 @@ export default function StudySphereApp() {
                             : `${user.mistakeIds.length} mistake${user.mistakeIds.length === 1 ? '' : 's'} due for revision`
                           : isHindi
                             ? 'रोज़ 1 अध्याय + कुछ MCQ हल करें।'
-                            : 'Complete 1 chapter & a few PYQ MCQs today.'}
+                            : 'Complete 1 chapter & a few MCQs today.'}
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2 shrink-0">
+                      {user.mistakeIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMistakeMode(true);
+                            setSavedFilter('mistakes');
+                            goTab(2);
+                          }}
+                          className="glass-btn rounded-full px-3.5 py-1.5 text-[13px] font-bold"
+                        >
+                          {isHindi ? 'गलतियाँ सुधारें' : 'Revise Mistakes'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
-                          setMistakeMode(user.mistakeIds.length > 0);
-                          setSavedFilter('mistakes');
-                          goTab(2);
+                          setMistakeMode(false);
+                          setModal('pyq');
                         }}
                         className="glass-btn rounded-full px-3.5 py-1.5 text-[13px] font-bold"
                       >
-                        {user.mistakeIds.length > 0
-                          ? isHindi
-                            ? 'गलतियाँ सुधारें'
-                            : 'Revise Mistakes'
-                          : isHindi
-                            ? 'प्रैक्टिस / PYQ'
-                            : 'Practice / PYQ'}
+                        {isHindi ? 'PYQ अभ्यास' : 'PYQ Practice'}
                       </button>
                       <button
                         type="button"
@@ -2182,11 +2156,12 @@ export default function StudySphereApp() {
                                     : 'Continue Studying'}
                               </div>
                               <div className="font-bold text-[16px] truncate">
-                                {isHindi ? resumeChapter.hiTitle : resumeChapter.title}
+                                {getChapterDisplayTitle(resumeChapter, contentMedium)}
                               </div>
                               <div className="text-[13.5px] truncate" style={{ color: 'var(--text-dim)' }}>
                                 {resumeSubj ? `${isHindi ? resumeSubj.hiName : resumeSubj.name} · ` : ''}
-                                {resumeChapter.num} · {resumeChapter.duration}
+                                {resumeChapter.num}
+                                {resumeChapter.duration ? ` · ${resumeChapter.duration}` : ''}
                               </div>
                             </div>
                           </div>
@@ -2319,19 +2294,9 @@ export default function StudySphereApp() {
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {visibleSubjects.map((s) => {
-                          const subjChapters = catalogData.chapters.filter(
-                            (c) =>
-                              c.subjectId === s.id &&
-                              chapterMatchesTrack(
-                                c,
-                                user.selectedBoard,
-                                user.selectedClass,
-                                user.selectedStream,
-                                user.selectedExam,
-                              ),
-                          );
+                          const subjChapters = studentChapters.filter((c) => c.subjectId === s.id);
                           const doneCnt = subjChapters.filter(
-                            (c) => getSyllabusStatus(c.id, user) === 'mastered',
+                            (c) => getChapterSyllabusStatus(c, user) === 'mastered',
                           ).length;
                           const pct =
                             subjChapters.length > 0 ? Math.round((doneCnt / subjChapters.length) * 100) : 0;
@@ -2440,7 +2405,7 @@ export default function StudySphereApp() {
                       ) : (
                         <div className="space-y-2.5">
                           {filteredChapters.map((ch) => {
-                            const status = getSyllabusStatus(ch.id, user);
+                            const status = getChapterSyllabusStatus(ch, user);
                             const chMcqCount = data.mcqs.filter(
                               (m) => m.published !== false && m.chapterId === ch.id,
                             ).length;
@@ -2470,7 +2435,7 @@ export default function StudySphereApp() {
                                   </div>
                                   <div className="min-w-0">
                                     <div className="font-bold text-[16px] leading-snug">
-                                      {isHindi ? ch.hiTitle : ch.title}
+                                      {getChapterDisplayTitle(ch, contentMedium)}
                                     </div>
                                     <div
                                       className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[14.5px] mt-0.5"
@@ -2489,7 +2454,18 @@ export default function StudySphereApp() {
                                             {ch.classLevel === 'Class 11' ? '11th' : '12th'}
                                           </span>
                                         )}
-                                      <span>· {ch.duration}</span>
+                                      {ch.duration && <span>· {ch.duration}</span>}
+                                      {ch.matchedExams && ch.matchedExams.length > 1 && (
+                                        <span
+                                          className="px-1.5 py-0.5 rounded-full text-[12px] font-bold"
+                                          style={{
+                                            background: 'var(--pill-active)',
+                                            color: 'var(--accent-1)',
+                                          }}
+                                        >
+                                          {ch.matchedExams.join(' + ')}
+                                        </span>
+                                      )}
                                       {chMcqCount > 0 && (
                                         <span className="tabular-nums">· {chMcqCount} MCQ</span>
                                       )}
@@ -2577,10 +2553,11 @@ export default function StudySphereApp() {
                         </div>
                         <div>
                           <div className="text-[14px] font-bold" style={{ color: 'var(--accent-1)' }}>
-                            {menuChapter.num} · {menuChapter.classLevel} · {menuChapter.examFocus}
+                            {menuChapter.num} · {menuChapter.classLevel} ·{' '}
+                            {menuChapter.matchedExams?.join(' + ') || menuChapter.examFocus}
                           </div>
                           <h2 className="font-bold text-[21px] leading-snug mt-0.5">
-                            {isHindi ? menuChapter.hiTitle : menuChapter.title}
+                            {getChapterDisplayTitle(menuChapter, contentMedium)}
                           </h2>
                         </div>
                       </div>
@@ -2637,7 +2614,11 @@ export default function StudySphereApp() {
                           {
                             tab: 'audio',
                             title: isHindi ? 'ऑडियो रिवीज़न' : 'Audio Revision',
-                            subtitle: menuChapter.audioLength || (isHindi ? 'त्वरित रिवीज़न' : 'Quick listen'),
+                            subtitle: menuChapter.audioUrl
+                              ? menuChapter.audioLength || (isHindi ? 'त्वरित रिवीज़न' : 'Quick listen')
+                              : isHindi
+                                ? 'अभी अपलोड नहीं हुआ'
+                                : 'Not uploaded yet',
                             Icon: Headphones,
                             bg: 'linear-gradient(135deg,#8b5cf6,#6366f1)',
                             done: user.completedAudios.includes(menuChapter.id),
@@ -2862,7 +2843,7 @@ export default function StudySphereApp() {
                                   className="min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer"
                                 >
                                   <div className="font-bold text-[15.5px] truncate">
-                                    {isHindi ? ch.hiTitle : ch.title}
+                                    {getChapterDisplayTitle(ch, contentMedium)}
                                   </div>
                                   <div className="text-[14.5px]" style={{ color: 'var(--text-dim)' }}>
                                     {ch.num} · {ch.classLevel} · {ch.examFocus}
@@ -3453,6 +3434,14 @@ export default function StudySphereApp() {
                             </span>
                           </div>
                         ))}
+                        {leaderboard.length === 0 && (
+                          <div
+                            className="rounded-2xl px-3.5 py-4 text-[14px] text-center"
+                            style={{ color: 'var(--text-dim)' }}
+                          >
+                            {isHindi ? 'अभी कोई लाइव रैंकिंग डेटा नहीं है।' : 'No live leaderboard data yet.'}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -3511,23 +3500,7 @@ export default function StudySphereApp() {
                     </div>
                   )}
 
-                  {/* Admin-Controlled Pro / Support Card */}
-                  {data.settings.proBannerEnabled && (
-                    <div className="glass rounded-[24px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div>
-                        <div className="font-bold text-[15px]">{data.settings.proBannerTitle}</div>
-                        <div className="text-[14px]" style={{ color: 'var(--text-sub)' }}>
-                          {data.settings.proBannerDesc}
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => toast('Coming soon.')}
-                        className="glass-btn rounded-full px-4 min-h-[40px] text-[13.5px] font-bold shrink-0"
-                      >
-                        Learn More
-                      </button>
-                    </div>
-                  )}
+                  {/* Pro / Support card retired: students are not shown a "Coming soon" upsell. */}
 
                   {/* Preferences, Privacy, Terms & Help */}
                   <div className="glass rounded-[24px] p-4 space-y-3">
@@ -3536,12 +3509,12 @@ export default function StudySphereApp() {
                       <button
                         type="button"
                         onClick={() => {
-                          const next = (user.contentMedium || user.lang) === 'hi' ? 'en' : 'hi';
-                          setUser((u) => ({ ...u, contentMedium: next }));
+                          const next = contentMedium === 'hi' ? 'en' : 'hi';
+                          setUser((u) => ({ ...u, contentMedium: next, lang: next }));
                           toast(
                             next === 'hi'
-                              ? 'Study Medium: Hindi Medium set'
-                              : 'Study Medium: English Medium set',
+                              ? 'Study Medium: Hindi Medium (chapter list switched to Hindi)'
+                              : 'Study Medium: English Medium (chapter list switched to English)',
                           );
                         }}
                         className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-semibold flex items-center gap-1.5"
@@ -3828,7 +3801,7 @@ export default function StudySphereApp() {
       <AnimatePresence>
         {showGlobalSearch && (
           <GlobalSearchModal
-            data={catalogData}
+            data={searchData}
             isHindi={isHindi}
             onClose={() => setShowGlobalSearch(false)}
             onOpenChapter={(chId) => openChapter(chId)}
@@ -4201,6 +4174,63 @@ export default function StudySphereApp() {
                     toast('Track updated!');
                   }}
                 />
+              )}
+
+              {modal === 'pyq' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-bold text-[18px]">
+                      {isHindi ? 'वास्तविक PYQ प्रश्न' : 'Verified PYQ Questions'}
+                    </h3>
+                    <button
+                      onClick={() => setModal('none')}
+                      className="glass-btn w-9 h-9 rounded-full flex items-center justify-center"
+                      aria-label="Close"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  {pyqMcqs.length === 0 ? (
+                    <div
+                      className="rounded-2xl p-5 text-center text-[14.5px]"
+                      style={{ color: 'var(--text-dim)' }}
+                    >
+                      {isHindi
+                        ? 'अभी आपके ट्रैक के लिए कोई सत्यापित PYQ अपलोड नहीं हुआ है। सामान्य अभ्यास MCQs Practice टैब में उपलब्ध हैं।'
+                        : 'No verified Previous Year Questions are uploaded for your track yet. Regular practice MCQs are available in the Practice tab.'}
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {pyqMcqs.map((m) => (
+                        <div
+                          key={m.id}
+                          className="rounded-2xl p-4 space-y-2"
+                          style={{ background: 'var(--glass-soft)', border: '1px solid var(--glass-border)' }}
+                        >
+                          <div className="flex flex-wrap items-center gap-2 text-[12.5px] font-bold">
+                            <span
+                              className="px-2 py-0.5 rounded-full"
+                              style={{ background: 'var(--pill-active)', color: 'var(--accent-1)' }}
+                            >
+                              {m.pyqYear}
+                            </span>
+                            {m.pyqExam && <span>{m.pyqExam}</span>}
+                            {m.pyqShift && <span>· {m.pyqShift}</span>}
+                          </div>
+                          <div className="font-semibold text-[14.5px]">{m.question}</div>
+                          <div className="text-[13.5px]" style={{ color: 'var(--accent-2)' }}>
+                            {isHindi ? 'सही उत्तर' : 'Answer'}: {m.options[m.correctIndex]}
+                          </div>
+                          {m.explanation && (
+                            <div className="text-[13px]" style={{ color: 'var(--text-dim)' }}>
+                              {m.explanation}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
 
               {modal === 'flash' && flashCard && (

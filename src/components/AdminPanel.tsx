@@ -413,15 +413,15 @@ export default function AdminPanel({
         num: p.num,
         title: p.title,
         hiTitle: p.hiTitle,
-        duration: '15 min read',
+        duration: '',
         summary: 'Draft chapter — add notes, formulas, PDF, video & audio links then click Publish.',
         formulas: [],
         pdfUrl: '',
-        videoTitle: `${p.title} Video Lecture`,
+        videoTitle: '',
         videoUrl: '',
-        audioTitle: `${p.title} Audio Recap`,
+        audioTitle: '',
         audioUrl: '',
-        audioLength: '04:30',
+        audioLength: '',
       }));
     if (toCreate.length === 0) {
       return onToast('All NCERT chapters for this selection already exist!');
@@ -476,8 +476,8 @@ export default function AdminPanel({
           : `Ch ${filteredChapters.length + 1}`),
       title: chTitle.trim(),
       hiTitle: chHiTitle.trim() || chTitle.trim(),
-      duration: '15 min read',
-      summary: chSummary.trim() || 'Notes coming soon.',
+      duration: '',
+      summary: chSummary.trim() || 'Notes not uploaded yet.',
       formulas: chFormulas
         .split('\n')
         .map((x) => x.trim())
@@ -485,11 +485,11 @@ export default function AdminPanel({
       pdfUrl: sanitizeHttpsUrl(chPdf),
       formulaPdfUrl: sanitizeHttpsUrl(chFormulaPdf),
       imageUrl: sanitizeHttpsUrl(chImage),
-      videoTitle: `${chTitle.trim()} Video Lecture`,
+      videoTitle: sanitizeHttpsUrl(chVideo) ? `${chTitle.trim()} Video Lecture` : '',
       videoUrl: sanitizeHttpsUrl(chVideo),
-      audioTitle: `${chTitle.trim()} Audio Recap`,
+      audioTitle: sanitizeHttpsUrl(chAudio) ? `${chTitle.trim()} Audio Recap` : '',
       audioUrl: sanitizeHttpsUrl(chAudio),
-      audioLength: '04:30',
+      audioLength: '',
     });
     setChapterId(id);
     setEditingChId(null);

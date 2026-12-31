@@ -176,6 +176,6 @@ test('Next batch upgrades: XP Guide, Today Target, Study Medium, Leaderboard opt
   assert.match(app, /hideOnLeaderboard/);
   assert.match(app, /contentMedium/);
   assert.match(app, /fcSubj/);
-  assert.match(app, /Riya_12JEE.*Class 12 · JEE/);
-  assert.match(app, /Kabir_NEET.*Class 12 · NEET/);
+  assert.doesNotMatch(app, /Riya_12JEE|Kabir_NEET|Ananya_UP|Devansh_9/);
+  assert.match(app, /remoteBoard \|\| \[\]/);
 });
