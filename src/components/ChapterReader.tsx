@@ -146,12 +146,24 @@ export default function ChapterReader({
     setTabIdx(clamped);
   };
 
+  const startedActivitiesRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
     const activeTabId = TABS[tabIdx]?.id;
-    if (activeTabId === 'notes') onStartActivity?.('note');
-    else if (activeTabId === 'video') onStartActivity?.('video');
-    else if (activeTabId === 'audio') onStartActivity?.('audio');
-  }, [tabIdx, onStartActivity]);
+    const kind =
+      activeTabId === 'notes'
+        ? 'note'
+        : activeTabId === 'video'
+          ? 'video'
+          : activeTabId === 'audio'
+            ? 'audio'
+            : null;
+    if (!kind) return;
+    const key = `${chapter.id}:${kind}`;
+    if (startedActivitiesRef.current.has(key)) return;
+    startedActivitiesRef.current.add(key);
+    onStartActivity?.(kind);
+  }, [tabIdx, chapter.id, onStartActivity]);
 
   useEffect(() => {
     if (!playing || chapter.audioUrl) return;
@@ -530,13 +542,12 @@ export default function ChapterReader({
           }
         }}
       >
-        <AnimatePresence mode="wait" initial={false}>
+        <AnimatePresence initial={false}>
           <motion.div
             key={`${chapter.id}-${tab}`}
-            initial={{ opacity: 0, x: dir * 20 }}
+            initial={{ opacity: 0.4, x: dir * 14 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: dir * -16 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
             className="flex-1 min-h-0 flex flex-col w-full max-w-[1440px] mx-auto"
           >
             {/* NOTES — Full-Screen PDF + Collapsible Summary Split View */}

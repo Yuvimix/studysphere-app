@@ -68,6 +68,7 @@ test('No raw HTML injection, admin email leak, or dev clutter copy in UI compone
     'src/components/GlobalSearchModal.tsx',
     'src/components/WeeklyChart.tsx',
     'src/components/SubjectIcon.tsx',
+    'src/components/PomodoroCard.tsx',
   ]) {
     const src = fs.readFileSync(path.join(root, rel), 'utf8');
     for (const term of banned) {

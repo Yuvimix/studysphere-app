@@ -4,7 +4,6 @@ import {
   awardFlashcardXpRemote,
   checkServerIsAdmin,
   completeChapterActivityRemote,
-  completePomodoroRemote,
   deleteBugRemote,
   deleteChapterRemote,
   deleteFlashcardRemote,
@@ -113,16 +112,19 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import AdminPanel from './AdminPanel';
-import ChapterReader from './ChapterReader';
-import GlobalSearchModal from './GlobalSearchModal';
 import MathText from './MathText';
+import PomodoroCard from './PomodoroCard';
 import { ChapterRequestModal, ProfileSetupModal, QuickTrackModal, ShareCardModal } from './ProfileModals';
 import { AuthGate, SplashScreen } from './SplashAndAuth';
 import SubjectIcon from './SubjectIcon';
 import WeeklyChart from './WeeklyChart';
+
+const AdminPanel = dynamic(() => import('./AdminPanel'), { ssr: false });
+const ChapterReader = dynamic(() => import('./ChapterReader'), { ssr: false });
+const GlobalSearchModal = dynamic(() => import('./GlobalSearchModal'), { ssr: false });
 
 const USER_KEY_PREFIX = 'studysphere_user_v2_';
 const ONBOARDED_KEY_PREFIX = 'studysphere_onboarded_v1_';
@@ -207,11 +209,6 @@ export default function StudySphereApp() {
   // Flashcards state
   const [flashIdx, setFlashIdx] = useState(0);
   const [flashFlipped, setFlashFlipped] = useState(false);
-
-  // Pomodoro state
-  const [pomoMode, setPomoMode] = useState<'study' | 'break'>('study');
-  const [pomoSec, setPomoSec] = useState(25 * 60);
-  const [pomoRunning, setPomoRunning] = useState(false);
 
   // PWA update toast
   const [swWaiting, setSwWaiting] = useState<ServiceWorker | null>(null);
@@ -436,16 +433,30 @@ export default function StudySphereApp() {
     };
   }, [showGlobalSearch, modal, showNotifs, activeChapterId, showAdmin, activeSubjectId, tabIdx, toast]);
 
-  // Persist local state isolated per account
+  // Persist local state isolated per account (split & debounced for mobile 120Hz fluidity)
   useEffect(() => {
     if (!hydrated) return;
-    try {
-      localStorage.setItem(getUserKey(sessionUserId), JSON.stringify(user));
-      localStorage.setItem(DATA_KEY, JSON.stringify(data));
-    } catch {
-      // Ignore quota errors
-    }
-  }, [user, data, hydrated, sessionUserId]);
+    const t = window.setTimeout(() => {
+      try {
+        localStorage.setItem(getUserKey(sessionUserId), JSON.stringify(user));
+      } catch {
+        // Ignore quota errors
+      }
+    }, 600);
+    return () => window.clearTimeout(t);
+  }, [user, hydrated, sessionUserId]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const t = window.setTimeout(() => {
+      try {
+        localStorage.setItem(DATA_KEY, JSON.stringify(data));
+      } catch {
+        // Ignore quota errors
+      }
+    }, 600);
+    return () => window.clearTimeout(t);
+  }, [data, hydrated]);
 
   // Debounced Supabase profile preferences sync
   useEffect(() => {
@@ -643,43 +654,38 @@ export default function StudySphereApp() {
     [toast, triggerConfetti],
   );
 
-  // Pomodoro loop
-  useEffect(() => {
-    if (!pomoRunning) return;
-    const id = window.setInterval(() => {
-      setPomoSec((s) => {
-        if (s <= 1) {
-          setPomoRunning(false);
-          if (pomoMode === 'study') {
-            recordLocalStudyMinutes(25);
-            if (sessionUserId) {
-              completePomodoroRemote().then((res) => {
-                if (res && !res.error && typeof res.new_xp === 'number') {
-                  setUser((u) => ({ ...u, xp: res.new_xp ?? u.xp, pomoDoneCount: u.pomoDoneCount + 1 }));
-                  toast(`+${res.xp_awarded || 25} XP · Focus complete`);
-                } else if (res?.error === 'RPC_MISSING') {
-                  setUser((u) => ({ ...u, pomoDoneCount: u.pomoDoneCount + 1 }));
-                  addXP(25, 'Focus complete');
-                } else {
-                  toast('Timer finished.');
-                }
-              });
-            } else {
-              setUser((u) => ({ ...u, pomoDoneCount: u.pomoDoneCount + 1 }));
-              addXP(25, 'Focus complete');
-            }
-            setPomoMode('break');
-            return 5 * 60;
-          }
-          toast('Break over — back to study!');
-          setPomoMode('study');
-          return 25 * 60;
+  const handlePomoCompleteLocal = useCallback(() => {
+    setUser((u) => ({ ...u, pomoDoneCount: u.pomoDoneCount + 1 }));
+    addXP(25, 'Focus complete');
+  }, [addXP]);
+
+  const handlePomoCompleteRemoteXp = useCallback(
+    (newXp?: number, awarded?: number) => {
+      setUser((u) => {
+        const beforeLv = getLevelInfo(u.xp).level;
+        const nextXp = typeof newXp === 'number' ? newXp : u.xp;
+        const afterLv = getLevelInfo(nextXp).level;
+        if (afterLv > beforeLv) {
+          window.setTimeout(() => {
+            triggerConfetti();
+            toast(`Level Up! Now Level ${afterLv}`);
+          }, 320);
         }
-        return s - 1;
+        return { ...u, xp: nextXp, pomoDoneCount: u.pomoDoneCount + 1 };
       });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [pomoRunning, pomoMode, addXP, toast, sessionUserId, recordLocalStudyMinutes]);
+      toast(`+${awarded || 25} XP · Focus complete`);
+    },
+    [toast, triggerConfetti],
+  );
+
+  const handleStartChapterActivity = useCallback(
+    (kind: 'note' | 'video' | 'audio') => {
+      if (sessionUserId && activeChapterId) {
+        startActivityRemote(kind, activeChapterId).catch(() => {});
+      }
+    },
+    [sessionUserId, activeChapterId],
+  );
 
   // Timed Mini Mock Test countdown
   useEffect(() => {
@@ -1343,10 +1349,6 @@ export default function StudySphereApp() {
     toast('Backup restored! Click edit/save on items to sync to cloud.');
   };
 
-  const pomoTotal = (pomoMode === 'study' ? 25 : 5) * 60;
-  const pomoDash = 263.89 * (1 - pomoSec / pomoTotal);
-  const mm = String(Math.floor(pomoSec / 60)).padStart(2, '0');
-  const ss = String(pomoSec % 60).padStart(2, '0');
   const flashCard = data.flashcards[flashIdx % Math.max(1, data.flashcards.length)];
 
   const openShareStreak = () => {
@@ -1600,7 +1602,7 @@ export default function StudySphereApp() {
             </button>
             <button
               onClick={() => setUser((u) => ({ ...u, lang: u.lang === 'en' ? 'hi' : 'en' }))}
-              className="glass-btn rounded-full px-2.5 min-h-[38px] text-[11.5px] font-bold"
+              className="glass-btn rounded-full min-w-[36px] h-9 px-2.5 text-[11.5px] font-bold flex items-center justify-center shrink-0"
             >
               {isHindi ? 'EN' : 'हिं'}
             </button>
@@ -1678,7 +1680,7 @@ export default function StudySphereApp() {
         {/* Main Swipeable Viewport */}
         <div
           ref={mainScrollRef}
-          className="scroll-pane scroll-fade flex-1 pb-28 md:pb-6"
+          className="scroll-pane flex-1 pb-28 md:pb-6"
           onPointerDown={(e) => {
             if ((e.target as HTMLElement).closest('input,textarea,select,button,a')) return;
             swipeStart.current = { x: e.clientX, y: e.clientY };
@@ -1694,13 +1696,12 @@ export default function StudySphereApp() {
             }
           }}
         >
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence initial={false}>
             <motion.div
               key={activeTab}
-              initial={{ opacity: 0, x: slideDir * 24 }}
+              initial={{ opacity: 0.4, x: slideDir * 14 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: slideDir * -20 }}
-              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
               className="max-w-5xl mx-auto space-y-4 px-0.5 py-1"
             >
               {/* ================= HOME ================= */}
@@ -1870,103 +1871,15 @@ export default function StudySphereApp() {
                       isHindi={isHindi}
                     />
 
-                    {/* Pomodoro Focus Timer */}
-                    <div className="glass rounded-[24px] p-4 flex flex-col justify-between gap-3">
-                      <div className="flex items-center justify-between">
-                        <h2 className="font-bold text-[15px]">
-                          {isHindi ? 'फोकस टाइमर (+25 XP)' : 'Focus Timer (+25 XP)'}
-                        </h2>
-                        <div className="flex gap-1">
-                          {(['study', 'break'] as const).map((m) => (
-                            <button
-                              key={m}
-                              onClick={() => {
-                                setPomoRunning(false);
-                                setPomoMode(m);
-                                setPomoSec((m === 'study' ? 25 : 5) * 60);
-                              }}
-                              className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold"
-                              style={
-                                pomoMode === m
-                                  ? {
-                                      background: 'var(--pill-active)',
-                                      borderColor: 'var(--pill-active-border)',
-                                    }
-                                  : undefined
-                              }
-                            >
-                              {m === 'study' ? '25m' : '5m'}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-4">
-                        <div className="relative w-24 h-24 shrink-0">
-                          <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
-                            <circle
-                              cx="50"
-                              cy="50"
-                              r="42"
-                              fill="none"
-                              stroke="rgba(148,163,184,0.25)"
-                              strokeWidth="8"
-                            />
-                            <circle
-                              cx="50"
-                              cy="50"
-                              r="42"
-                              fill="none"
-                              stroke="url(#pomoGrad)"
-                              strokeWidth="8"
-                              strokeLinecap="round"
-                              strokeDasharray="263.89"
-                              strokeDashoffset={pomoDash}
-                            />
-                            <defs>
-                              <linearGradient id="pomoGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                                <stop offset="0%" stopColor="#0ea5e9" />
-                                <stop offset="100%" stopColor="#10b981" />
-                              </linearGradient>
-                            </defs>
-                          </svg>
-                          <div className="absolute inset-0 flex items-center justify-center font-mono font-extrabold text-[17px]">
-                            {mm}:{ss}
-                          </div>
-                        </div>
-                        <div className="flex-1 space-y-2">
-                          <div className="text-[12.5px]" style={{ color: 'var(--text-sub)' }}>
-                            {pomoRunning
-                              ? 'Deep focus mode active — stay off distractions!'
-                              : 'Ready for a distraction-free study block.'}
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            <button
-                              onClick={() => {
-                                setPomoRunning((r) => {
-                                  const next = !r;
-                                  if (next && pomoMode === 'study' && sessionUserId) {
-                                    startActivityRemote('pomodoro', 'active').catch(() => {});
-                                  }
-                                  return next;
-                                });
-                              }}
-                              className="primary-btn rounded-full px-4 min-h-[40px] text-[12px] font-bold"
-                            >
-                              {pomoRunning ? 'Pause' : 'Start'}
-                            </button>
-                            <button
-                              onClick={() => {
-                                setPomoRunning(false);
-                                setPomoSec((pomoMode === 'study' ? 25 : 5) * 60);
-                              }}
-                              className="glass-btn rounded-full px-3 min-h-[40px] text-[12px] font-semibold"
-                            >
-                              Reset
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
+                    {/* Pomodoro Focus Timer (isolated to stop 1Hz parent re-renders) */}
+                    <PomodoroCard
+                      isHindi={isHindi}
+                      sessionUserId={sessionUserId}
+                      onCompleteLocal={handlePomoCompleteLocal}
+                      onCompleteRemoteXp={handlePomoCompleteRemoteXp}
+                      onToast={toast}
+                      onRecordMinutes={recordLocalStudyMinutes}
+                    />
                   </div>
 
                   {/* Quick Tools */}
@@ -3144,9 +3057,7 @@ export default function StudySphereApp() {
               }));
               addXP(20, 'Audio Revision Complete');
             }}
-            onStartActivity={(kind) => {
-              if (sessionUserId) startActivityRemote(kind, activeChapter.id).catch(() => {});
-            }}
+            onStartActivity={handleStartChapterActivity}
             onSubmitMcq={handleSubmitMcqServer}
             onReportQuestion={(mcq) => {
               setReportTargetMcq(mcq);
