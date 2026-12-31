@@ -11,7 +11,8 @@ import type {
   UserState,
 } from './types';
 
-export const ADMIN_EMAIL = (process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'dcironmangamer@gmail.com').toLowerCase();
+export const ADMIN_EMAIL = (process.env.NEXT_PUBLIC_ADMIN_EMAIL || '').toLowerCase();
+export const SUPPORT_EMAIL = (process.env.NEXT_PUBLIC_SUPPORT_EMAIL || '').trim();
 
 export const BOARDS = ['UP Board', 'CBSE'] as const;
 export const CLASSES = ['Class 9', 'Class 10', 'Class 11', 'Class 12', 'Dropper'] as const;

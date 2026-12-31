@@ -268,7 +268,7 @@ export default function StudySphereApp() {
   const canSeeAdmin =
     !isSupabaseConfigured ||
     Boolean(isAdminVerified) ||
-    (Boolean(sessionEmail) && sessionEmail.toLowerCase() === ADMIN_EMAIL);
+    (Boolean(ADMIN_EMAIL) && Boolean(sessionEmail) && sessionEmail.toLowerCase() === ADMIN_EMAIL);
 
   const triggerConfetti = useCallback(() => {
     setConfettiBurst((n) => n + 1);
@@ -579,7 +579,16 @@ export default function StudySphereApp() {
       if (uid) {
         loadLocalUser(uid);
         const serverAdmin = await checkServerIsAdmin();
-        adminFlag = serverAdmin !== null ? serverAdmin : email.toLowerCase() === ADMIN_EMAIL;
+        adminFlag =
+          serverAdmin !== null ? serverAdmin : Boolean(ADMIN_EMAIL) && email.toLowerCase() === ADMIN_EMAIL;
+        try {
+          const acceptedAt = localStorage.getItem(TERMS_KEY);
+          if (acceptedAt) {
+            void syncProfilePrefs(uid, { terms_accepted_at: acceptedAt });
+          }
+        } catch {
+          // Ignore storage errors
+        }
       }
       if (cancelled) return;
       setIsAdminVerified(adminFlag);

@@ -6,7 +6,7 @@
 --   3. Admin Overview Analytics RPC (total users, signups, tracks, flags)
 --   4. Privacy-safe Leaderboard RPC with is_me highlight (no UUID leak)
 --   5. Real Delete My Account RPC + Stream/Board/Class ready columns
--- Admin Email: dcironmangamer@gmail.com
+-- Admin Email: your-admin-email@example.com
 -- ============================================================================
 
 -- 1. Non-destructive column additions on existing tables

@@ -202,7 +202,10 @@ export default function AdminPanel({
   // Restore JSON ref
   const backupFileRef = useRef<HTMLInputElement | null>(null);
 
-  const isAuthorized = !isLiveSupabase || Boolean(isAdminVerified) || userEmail.toLowerCase() === ADMIN_EMAIL;
+  const isAuthorized =
+    !isLiveSupabase ||
+    Boolean(isAdminVerified) ||
+    (Boolean(ADMIN_EMAIL) && userEmail.toLowerCase() === ADMIN_EMAIL);
 
   // Cascading options derived from current target
   const availableStreams = useMemo(

@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL } from '@/lib/utils';
 import Link from 'next/link';
 
 export const metadata = {
@@ -84,18 +85,18 @@ export default function TermsPage() {
             ← Back to App
           </Link>
         </div>
-        <p className="text-[12.5px]" style={{ color: 'var(--text-dim)' }}>
-          Last updated: December 30, 2026 · Applicable to all StudySphere users
+        <p className="text-[13.5px]" style={{ color: 'var(--text-dim)' }}>
+          Last updated: December 31, 2026 · Applicable to all StudySphere users
         </p>
 
         <div className="space-y-5">
           {SECTIONS.map((sec) => (
             <section
               key={sec.title}
-              className="space-y-2 text-[14px] leading-relaxed"
+              className="space-y-2 text-[15px] leading-relaxed"
               style={{ color: 'var(--text-sub)' }}
             >
-              <h2 className="text-[16px] font-bold" style={{ color: 'var(--text-main)' }}>
+              <h2 className="text-[17px] font-bold" style={{ color: 'var(--text-main)' }}>
                 {sec.title}
               </h2>
               {sec.body.map((p, idx) => (
@@ -106,14 +107,27 @@ export default function TermsPage() {
         </div>
 
         <div
-          className="pt-4 border-t flex flex-wrap items-center justify-between gap-3 text-[13px]"
+          className="pt-4 border-t flex flex-wrap items-center justify-between gap-3 text-[13.5px]"
           style={{ borderColor: 'var(--glass-border)' }}
         >
           <Link href="/privacy" className="underline font-semibold" style={{ color: 'var(--accent-1)' }}>
             Privacy Policy
           </Link>
-          <span className="text-[12px]" style={{ color: 'var(--text-dim)' }}>
-            Questions? Use in-app Report Bug / Feedback.
+          <span className="text-[13px]" style={{ color: 'var(--text-dim)' }}>
+            {SUPPORT_EMAIL ? (
+              <>
+                Contact:{' '}
+                <a
+                  href={`mailto:${SUPPORT_EMAIL}`}
+                  className="underline"
+                  style={{ color: 'var(--accent-1)' }}
+                >
+                  {SUPPORT_EMAIL}
+                </a>
+              </>
+            ) : (
+              'Questions? Use in-app Report Bug / Feedback.'
+            )}
           </span>
         </div>
       </article>

@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL } from '@/lib/utils';
 import Link from 'next/link';
 
 export const metadata = {
@@ -11,29 +12,29 @@ export default function PrivacyPage() {
       <article className="glass rounded-[28px] p-6 sm:p-10 max-w-3xl w-full space-y-5 my-4">
         <div className="flex items-center justify-between gap-3">
           <h1 className="text-2xl sm:text-3xl font-extrabold">Privacy Policy</h1>
-          <Link href="/" className="glass-btn rounded-full px-4 py-2 text-[12.5px] font-bold">
+          <Link href="/" className="glass-btn rounded-full px-4 py-2 text-[13.5px] font-bold">
             ← Back to App
           </Link>
         </div>
-        <p className="text-[12.5px]" style={{ color: 'var(--text-dim)' }}>
-          Last updated: December 30, 2026 · Designed to be minor-safe &amp; DPDP-friendly (India)
+        <p className="text-[13.5px]" style={{ color: 'var(--text-dim)' }}>
+          Last updated: December 31, 2026 · Designed to be minor-safe &amp; DPDP-friendly (India)
         </p>
 
-        <section className="space-y-2 text-[14px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
-          <h2 className="text-[16px] font-bold" style={{ color: 'var(--text-main)' }}>
+        <section className="space-y-2 text-[15px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
+          <h2 className="text-[17px] font-bold" style={{ color: 'var(--text-main)' }}>
             1. Minimal Data Collection
           </h2>
           <p>
             StudySphere only stores what is needed for your study progress: an email address (when you sign
             in), a public nickname you pick, a built-in emoji avatar, your selected Class/Board/Stream/Exam,
-            bookmarks, completed chapters, mistake book IDs, XP, streak, and study time totals. We do{' '}
-            <b>not</b> collect phone numbers, home addresses, contacts, camera photos, microphone audio, or
-            GPS location.
+            bookmarks, completed chapters, mistake book IDs, XP, streak, terms acceptance timestamp, and study
+            time totals. We do <b>not</b> collect phone numbers, home addresses, contacts, camera photos,
+            microphone audio, or GPS location.
           </p>
         </section>
 
-        <section className="space-y-2 text-[14px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
-          <h2 className="text-[16px] font-bold" style={{ color: 'var(--text-main)' }}>
+        <section className="space-y-2 text-[15px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
+          <h2 className="text-[17px] font-bold" style={{ color: 'var(--text-main)' }}>
             2. Under-18 &amp; Parent / Guardian Notice
           </h2>
           <p>
@@ -44,18 +45,20 @@ export default function PrivacyPage() {
           </p>
         </section>
 
-        <section className="space-y-2 text-[14px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
-          <h2 className="text-[16px] font-bold" style={{ color: 'var(--text-main)' }}>
-            3. Storage &amp; Offline Downloads
+        <section className="space-y-2 text-[15px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
+          <h2 className="text-[17px] font-bold" style={{ color: 'var(--text-main)' }}>
+            3. Private In-App Storage &amp; Offline Downloads
           </h2>
           <p>
-            StudySphere does <b>not</b> request broad Android device storage permissions. Downloaded formula
-            sheets use your browser’s standard Downloads dialog or private app cache (Service Worker).
+            StudySphere does <b>not</b> request broad Android device storage permissions or export files to
+            your public Downloads folder. Saved Notes, Formula Sheets, and Audio revisions stay inside private
+            in-app storage (<code>IndexedDB</code>), protected with a subtle account watermark, and can be
+            deleted individually or cleared all at once anytime from <b>Saved → Clear All</b>.
           </p>
         </section>
 
-        <section className="space-y-2 text-[14px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
-          <h2 className="text-[16px] font-bold" style={{ color: 'var(--text-main)' }}>
+        <section className="space-y-2 text-[15px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
+          <h2 className="text-[17px] font-bold" style={{ color: 'var(--text-main)' }}>
             4. Security &amp; Official Content Policy (DMCA)
           </h2>
           <p>
@@ -66,8 +69,8 @@ export default function PrivacyPage() {
           </p>
         </section>
 
-        <section className="space-y-2 text-[14px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
-          <h2 className="text-[16px] font-bold" style={{ color: 'var(--text-main)' }}>
+        <section className="space-y-2 text-[15px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
+          <h2 className="text-[17px] font-bold" style={{ color: 'var(--text-main)' }}>
             5. 1-Click Account &amp; Data Deletion
           </h2>
           <p>
@@ -77,12 +80,28 @@ export default function PrivacyPage() {
         </section>
 
         <div
-          className="pt-3 border-t flex flex-wrap gap-3 text-[13px]"
+          className="pt-3 border-t flex flex-wrap items-center justify-between gap-3 text-[13.5px]"
           style={{ borderColor: 'var(--glass-border)' }}
         >
           <Link href="/terms" className="underline font-semibold" style={{ color: 'var(--accent-1)' }}>
             Terms of Service
           </Link>
+          <span style={{ color: 'var(--text-dim)' }}>
+            {SUPPORT_EMAIL ? (
+              <>
+                Contact:{' '}
+                <a
+                  href={`mailto:${SUPPORT_EMAIL}`}
+                  className="underline"
+                  style={{ color: 'var(--accent-1)' }}
+                >
+                  {SUPPORT_EMAIL}
+                </a>
+              </>
+            ) : (
+              'Support: Profile → Report Bug inside app'
+            )}
+          </span>
         </div>
       </article>
     </main>

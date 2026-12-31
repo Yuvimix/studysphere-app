@@ -1,58 +1,61 @@
 # StudySphere 🚀
 
-A zero-budget, Liquid Glass **Study App** for **Class 9–12, UP Board, CBSE, JEE & NEET** — designed for Android tablets (like Xiaomi Pad 8), phones, and desktop browsers.
+A zero-budget, Liquid Glass **Study App** for **Class 9–12, Dropper, UP Board, CBSE, JEE & NEET** — designed for Android tablets (like Xiaomi Pad 8), phones, and desktop browsers.
 
 - **Default Theme:** Light Glass *(with instant Dark Glass toggle)*
 - **Languages:** English + Hindi (`EN / हिं`)
-- **Admin Email (locked by Supabase RLS):** `dcironmangamer@gmail.com`
+- **Admin Access:** Locked strictly by Supabase Row-Level Security (RLS) and server-side RPC verification *(no personal emails stored in source code)*
 
-## Features Included (v1)
-- Smooth **144Hz Liquid Glass UI** with GPU-safe radial aurora orbs & sliding glass pills (no blank-screen blur bugs on Android WebView!)
-- **Left / Right Swipe Gestures** between tabs (**Home · Study Hub · Quiz · Profile**) and inside chapters (**Notes · Video · Audio · MCQ**) + **Edge-Swipe Back**
-- **3 Extra Game-Changers:** **Exam Countdown**, **Formula Flashcards (Swipe Left/Right)**, and **Auto Mistake Book**
-- **XP, Levels, Daily Streak + Streak Freeze, Daily Missions, Badges, Privacy-Safe Nickname Leaderboard, Pomodoro Focus Timer (`25m / 5m`)**
-- **Zero-Code Admin Panel:** `Board → Class → Subject → Chapter` dropdowns, add Notes/PDF/YouTube/Audio, **Single + Bulk CSV Upload + Bulk Copy-Paste MCQs**, Send Notifications, Update Exam Countdowns, Bug Reports Inbox, and **1-Click JSON Backup**
-- **Offline Downloads** (private in-app storage + safe `.txt` formula sheet download — no broad gallery/contacts permissions!)
-- **Security & Auto Checks:** Strict CSP & headers (`next.config.mjs`), Supabase RLS (`supabase/schema.sql`), **Biome**, **TypeScript**, **Gitleaks**, **OSV-Scanner**, **CodeQL**, and **Dependabot**
+## Key Features
+- **Fast 120Hz/144Hz Mobile UI:** Lightweight Liquid Glass surfaces on mobile, dynamic code splitting, isolated Pomodoro timer, debounced storage sync, and instant tab transitions
+- **Clean 4-Tab Flow (`Home · Study · Saved · Profile`):**
+  - **Home:** Greeting, clickable Track pill, **1** matching exam countdown, **`Study`** & **`Saved & Downloads`** shortcuts, track-locked **`Continue Studying`**, Daily Goal Ring, Focus Timer, and Flashcards
+  - **Study:** Vertical drill-down **`Subjects` → ALL Chapters → Chapter Menu** (`Video`, `Notes`, `Formula`, `Audio`, `MCQs` — nothing auto-opened!)
+  - **Saved:** 5 unified sections (**`Notes`**, **`Formulas`**, **`Audio`**, **`Bookmarks`**, **`Mistakes`**) with live storage meter, `Clear All`, and offline status banner
+  - **Profile:** Leaderboard (`All India / My Track`), Achievements, Streak Freeze, Admin Panel (admin-only), Privacy & Terms, Data Export & 1-Click Account Deletion
+- **Strict `Class → Track` Isolation:** Zero mixing between CBSE Board, UP Board, JEE (PCM locked), and NEET (PCB locked)
+- **6 Separate Editable Exam Dates:** `CBSE 10`, `CBSE 12`, `UP 10`, `UP 12`, `JEE`, `NEET`
+- **Private In-App Offline Downloads & Protection:** Notes, Formula Sheets, and Audio stored privately in `IndexedDB` (no public `Downloads/` export), `Download` → `Open Offline` + `Delete` swap, subtle `StudySphere · Nickname` watermark, and real `<audio>` `mm:ss` seek + `MediaSession` controls
+- **Zero-Code Admin Panel:** Cascading filters, NCERT syllabus quick-pick, batch draft loader, `No PDF` / `No Video` / `No MCQ` badges, `Export CSV`, Bulk MCQ/Flashcard CSV import, 6-exam date editor, Bug/Report inbox, and JSON backup
+- **Security & Automated Checks:** Strict CSP (`next.config.mjs`), Supabase RLS (`supabase/part1_tables.sql`–`part5_optional_extras.sql`), **Biome**, **TypeScript**, **Node Smoke Tests**, **Gitleaks**, **OSV-Scanner**, **CodeQL**, and **Dependabot**
 
 ---
 
-## 5-Minute Live Setup Guide (Zero Coding!)
+## Live Setup & Launch Checklist
 
-### Step 1: Set up Supabase (Login + Database)
-1. Go to [supabase.com](https://supabase.com) and open/create a **Free** project (region: **Mumbai** or **Singapore**).
-2. Open **SQL Editor → New Query**.
-3. Copy-paste the entire contents of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**.
-4. *(Optional Google Login)*: Go to **Authentication → Providers → Google** and enable Google Sign-In. Email/Password works out of the box!
-5. Go to **Project Settings → API** and note your:
-   - `Project URL` (`NEXT_PUBLIC_SUPABASE_URL`)
-   - `anon` / `publishable` key (`NEXT_PUBLIC_SUPABASE_ANON_KEY`)
+### 1. Supabase (Auth + Database)
+1. Create a **Free** project on [supabase.com](https://supabase.com) (region: **Mumbai** or **Singapore**).
+2. Open **SQL Editor → New Query** and run in order:
+   - `supabase/part1_tables.sql` *(replace `your-admin-email@example.com` inside the SQL Editor only — never commit your personal email to public GitHub!)*
+   - `supabase/part2_core_rpcs.sql`
+   - `supabase/part3_activity_admin_rpcs.sql`
+   - `supabase/part4_seed_subjects.sql`
+   - `supabase/part5_optional_extras.sql` *(optional extra columns: `formula_pdf_url`, `image_url`, `telegram_*`, `terms_accepted_at`)*
+3. Under **Authentication → URL Configuration**:
+   - **Site URL:** your live Vercel URL (`https://your-app.vercel.app`)
+   - **Redirect URLs:** add both your Vercel URL and `app.studysphere.android://auth` (for native Google Sign-In inside the Android APK!)
 
-### Step 2: Deploy Free on Vercel
-1. Go to [vercel.com](https://vercel.com) → **Add New Project** → Import **`Yuvimix/studysphere-app`**.
-2. Under **Environment Variables**, add:
-   - `NEXT_PUBLIC_SUPABASE_URL` = *(your Supabase Project URL)*
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = *(your Supabase anon/publishable key)*
-   - `NEXT_PUBLIC_ADMIN_EMAIL` = `dcironmangamer@gmail.com`
-3. Click **Deploy**! You'll get a free live `https://...vercel.app` URL.
-4. *(For Google Sign-In redirect)*: Add your live Vercel URL inside **Supabase → Authentication → URL Configuration → Site URL**.
+### 2. Vercel Environment Variables
+Under **Project → Settings → Environment Variables**, configure:
+- `NEXT_PUBLIC_SUPABASE_URL` = *(your Supabase Project URL)*
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` = *(your Supabase anon/publishable key)*
+- `NEXT_PUBLIC_ADMIN_EMAIL` = *(optional UI hint; real access is enforced by Supabase RLS)*
+- `NEXT_PUBLIC_SUPPORT_EMAIL` = *(optional dedicated app support email shown on Privacy & Terms pages)*
 
-### Step 3: Install on Xiaomi Pad 8 / Android
-- Open your live Vercel URL in **Chrome** → menu **`⋮`** → **Install App / Add to Home Screen**.
-- *(Later, to generate a standalone `.apk` file, paste your live URL into [PWABuilder](https://www.pwabuilder.com/) or wrap with Capacitor.)*
+### 3. Android Release Readiness
+- Test Google Sign-In deep-link redirect on the latest Capacitor APK built by GitHub Actions (`.github/workflows/build-apk.yml`).
+- Before Play Store submission: generate a **permanent Android Release Keystore** to sign `.aab` bundles (keep it backed up privately — never commit to GitHub).
 
-> **Note:** Even before adding Supabase keys, StudySphere runs seamlessly in **Local Demo Mode** with sample Class 9–12 / UP Board / CBSE / JEE / NEET content!
-
-## Local Development
+## Local Development & Quality Checks
 ```bash
 npm install
 cp .env.example .env.local
 npm run dev
-```
 
-## Quality Checks
-```bash
+# Verification suite
 npm run lint
 npm run typecheck
+npm test
 npm run build
 ```
+

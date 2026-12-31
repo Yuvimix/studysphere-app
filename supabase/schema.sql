@@ -1,6 +1,6 @@
 -- ============================================================================
 -- StudySphere Supabase Schema + Strict Row-Level Security (RLS)
--- Admin Email: dcironmangamer@gmail.com
+-- Admin Email: your-admin-email@example.com
 -- Safe for Class 9-12 (minor-friendly): no phone/address/contacts stored!
 -- ============================================================================
 
@@ -10,7 +10,7 @@ returns boolean
 language sql
 stable
 as $$
-  select lower(coalesce(auth.jwt() ->> 'email', '')) = 'dcironmangamer@gmail.com';
+  select lower(coalesce(auth.jwt() ->> 'email', '')) = 'your-admin-email@example.com';
 $$;
 
 -- 2. User Profiles (nickname-only leaderboard; email kept private)

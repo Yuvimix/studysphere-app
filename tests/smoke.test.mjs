@@ -47,10 +47,9 @@ test('Service worker supports SKIP_WAITING and offline HTTPS caching', () => {
   assert.match(sw, /studysphere-shell-v2/);
 });
 
-test('No raw HTML injection, admin email leak, or dev clutter copy in UI components', () => {
+test('No raw HTML injection, personal gmail leak, or dev clutter copy in repo', () => {
   const banned = [
     'dangerouslySetInnerHTML',
-    'dcironmangamer@gmail.com',
     'Live Cloud · v2',
     'Demo Ready · v2',
     'Zero Storage Perm',
@@ -74,6 +73,21 @@ test('No raw HTML injection, admin email leak, or dev clutter copy in UI compone
     for (const term of banned) {
       assert.ok(!src.includes(term), `Found forbidden text "${term}" in ${rel}`);
     }
+  }
+  const emailScanPaths = [
+    'README.md',
+    '.env.example',
+    'src/lib/utils.ts',
+    'src/app/privacy/page.tsx',
+    'src/app/terms/page.tsx',
+    ...fs
+      .readdirSync(path.join(root, 'supabase'))
+      .filter((f) => f.endsWith('.sql'))
+      .map((f) => `supabase/${f}`),
+  ];
+  for (const rel of emailScanPaths) {
+    const content = fs.readFileSync(path.join(root, rel), 'utf8');
+    assert.ok(!/@gmail\.com/i.test(content), `Personal @gmail.com address leaked in ${rel}`);
   }
 });
 

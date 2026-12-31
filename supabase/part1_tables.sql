@@ -4,7 +4,7 @@
 -- StudySphere — Complete Non-Destructive Migration (Batch 1 + 2 + 3 + 4)
 -- Safe to run even if you already ran schema.sql or migration_batch1.sql!
 -- Zero data loss: uses IF NOT EXISTS / ADD COLUMN IF NOT EXISTS / ON CONFLICT.
--- Admin Email: dcironmangamer@gmail.com
+-- Admin Email: your-admin-email@example.com
 -- ============================================================================
 
 -- 1. Helper: check if current authenticated user is the Admin
@@ -13,7 +13,7 @@ returns boolean
 language sql
 stable
 as $$
-  select lower(coalesce(auth.jwt() ->> 'email', '')) = 'dcironmangamer@gmail.com';
+  select lower(coalesce(auth.jwt() ->> 'email', '')) = 'your-admin-email@example.com';
 $$;
 
 -- 2. Extend existing tables non-destructively
