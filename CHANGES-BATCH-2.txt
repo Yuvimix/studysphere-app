@@ -1,0 +1,156 @@
+STUDYSPHERE — BATCH 2 CHANGES / PROOF
+====================================
+
+COMMIT HASH: 86222a0
+FIX COMMIT: https://github.com/Yuvimix/studysphere-app/commit/86222a0
+LIVE PUBLISH LINK: https://studysphere-app-five.vercel.app
+REPO: https://github.com/Yuvimix/studysphere-app (branch main, 6f3d74a -> 86222a0)
+
+--------------------------------------------------------------------
+0) BATCH 1 KI BACHI SAFAI
+--------------------------------------------------------------------
+  * CHANGES-BATCH-1.txt project ki root me commit kar diya (repo root me
+    tracked, commit 86222a0 me shamil; saath hi /storage/emulated/0/Projects/
+    me bhi available).
+  * README.md ka purana "Strict `Class → Track` Isolation: Zero mixing between
+    CBSE Board, UP Board, JEE (PCM locked), and NEET (PCB locked)" text hata
+    kar sach likha: Regular Class 11–12 = Board + JEE / Board + NEET
+    (PCMB = Board + JEE + NEET), Dropper = pure PCM(JEE) / PCB(NEET) /
+    PCMB(JEE+NEET); subjects, chapters, MCQs, search, syllabus percent aur
+    countdowns sirf apne track ke.
+  * README.md ka "**1** matching exam countdown" hata kar "all matching exam
+    countdowns for your active exams" kar diya; saath hi Live App link
+    https://studysphere-app-five.vercel.app add kiya.
+  * Live publish link verify kiya: https://studysphere-app-five.vercel.app
+    (HTTP 200) aur live JS bundle me Batch 2 ke naye strings
+    ("Edit Profile & Account", "Your Subjects") aa chuke hain, purana
+    "Swipe indicator" / fake "Riya_12JEE" / khali Level-XP tiles nahi hain.
+
+--------------------------------------------------------------------
+1) NUMBER-WISE: KYA FIX HUA
+--------------------------------------------------------------------
+
+#18 — Track ke do selector ko ek karo
+  * ProfileModals.tsx me ek hi shared `TrackSelector` component banaya
+    (Class → Board/Exam → Stream → Medium, ek hi source of truth).
+  * Onboarding / Edit Profile (ProfileSetupModal) aur Quick Switch Track
+    (QuickTrackModal) dono ab usi ek `<TrackSelector />` ko render karte
+    hain; duplicate CLASSES/STREAMS/track-options pickers hata diye.
+  * Quick Switch ab bhi jaldi track badal sakta hai, par selector logic aur
+    UI sirf ek jagah hai.
+
+#20 — Study card me subject ke naam dikhao
+  * Home ke Study shortcut card me ab student ke apne subject ke naam
+    (English ya Hindi) directly likhe aate hain:
+    `visibleSubjects.map((s) => (isHindi ? s.hiName : s.name)).join(', ')`.
+
+#24 — Edit Profile aur Account ka farak saaf karo ya ek karo
+  * Profile card ke do alag "Edit Profile" + "Account/Sign In" buttons ko
+    ek hi button me milaya: signed-in hone par "Edit Profile & Account"
+    (ProfileSetupModal), warna "Account / Sign In" (AuthModal).
+  * Andar se dono ka rasta saaf: Edit Profile me naya "Account (Email /
+    Sign Out)" button → Account modal, aur Account modal me
+    "Edit Profile, Avatar & Track" → Edit Profile.
+
+#25 — Upar ke teer aur dot hatao
+  * Home/top ke niche wala swipe indicator (ChevronLeft / ChevronRight teer
+    aur 4 dots) poori tarah hata diya. Swipe gesture se tab switching ab
+    bhi kaam karti hai.
+
+#32 — Home chhoti karo, subject upar lao; #48 — Duplicate Study Saved shortcut ek rakho
+  * "Your Subjects" horizontal chip strip Home ke sabse upar rakha (tap karte
+    hi usi subject ka Study tab khul jata hai).
+  * Hero card ko compact kiya: alag-alag bade Level/XP tiles aur niche ki
+    lambi bordered bar hata kar ek tight row + progress bar.
+  * Home me ab sirf EK Study shortcut aur EK Saved & Downloads shortcut hai
+    (duplicate pair nahi); niche ka duplicate "Formula Flashcards" shortcut
+    bhi hata diya (Flashcards Today's Target me already hai).
+  * Countdown cards aur shortcut padding bhi compact kiye.
+
+#35 — Chapter ka poora naam do line me dikhao, kata hua nahi
+  * Chapter titles se single-line `truncate` hata kar `line-clamp-2
+    leading-snug` lagaya: Continue Studying card, Study chapter list,
+    Chapter Menu header, Saved bookmarks, Offline saved items aur Global
+    Search results. Catalog ka sabse lamba title 46 chars (EN) / 49 chars
+    (HI) hai → do line me poora dikhta hai.
+
+#37 — Profile card se email hatao, email sirf Account ke andar rakho
+  * Profile card se email, Show/Hide toggle, "Tap Sign In to sync across
+    devices" aur "Local Mode · Demo Data" hata diye; `showFullEmail` state
+    aur `maskEmail` import bhi clean kiye.
+  * Email ab sirf Account modal (AuthModal, signed-in view "Signed in as")
+    ke andar dikhta hai.
+
+#33 — Level XP card ki khali jagah theek karo
+  * Hero me `min-w-[84px]` / `min-w-[96px]` ke khali Level aur XP tiles
+    hata diye; ab ek hi compact inline row hai:
+    `Lv {levelInfo.level} · {user.xp} XP`, uske niche `levelInfo.title` +
+    `{levelInfo.into}/100 XP → Lv {levelInfo.level + 1}` aur progress fill.
+
+#34 — Weekly Activity ka bada khali layout theek karo
+  * WeeklyChart.tsx se duplicate 72px tall SVG bar chart hata diya (jo
+    upar wale 7 circles ka hi dobara data dikhata tha aur 0-minute state me
+    bada khali lagta tha).
+  * Ab ek hi compact 7-day strip hai: real minutes ki chhoti bar /
+    checkmark, din ka naam aur `{v}m` / `0m` label. Goal ring aur streak
+    bhi compact kiye; font floor >=12px maintain.
+
+--------------------------------------------------------------------
+2) BADLI HUI FILES
+--------------------------------------------------------------------
+  README.md
+  CHANGES-BATCH-1.txt (repo root me add)
+  src/components/ProfileModals.tsx
+  src/components/StudySphereApp.tsx
+  src/components/WeeklyChart.tsx
+  src/components/GlobalSearchModal.tsx
+  tests/smoke.test.mjs (email assertion Account modal ke hisaab se update)
+  tests/batch2.test.mjs (naya: Batch 2 ke sab prove tests)
+
+--------------------------------------------------------------------
+3) TEST PROOF
+--------------------------------------------------------------------
+  * node node_modules/typescript/bin/tsc --noEmit => PASS (0 errors)
+  * node --test tests/smoke.test.mjs tests/batch1.test.mjs tests/batch2.test.mjs
+    => 29/29 PASS (0 fail), sami build dir me bhi 29/29 PASS:
+      - 10 naye Batch 2 tests: Batch 1 cleanup/README/live link, #18,
+        #20, #24, #25, #32+#48, #35, #37, #33, #34
+      - 8 Batch 1 runtime tests + 11 existing smoke tests
+  * Biome lint (2.6.12 CLI, repo biome.json 1.9.4 hai): 0 errors;
+    18 warnings sab pre-existing (globals.css, ChapterReader.tsx:119,
+    StudySphereApp.tsx:430) — nayi/badli lines me koi warning nahi.
+  * Biome format: badli hui 6 files formatted.
+  * npm run build (clean Linux-style dir
+    /data/data/com.termux/files/home/studysphere-build) =>
+    "Compiled successfully", "Linting and checking validity of types" PASS,
+    6/6 static pages generated.
+  * Live deploy check: HTTP 200 + live bundle me "Edit Profile & Account",
+    "Your Subjects" present; "Swipe indicator", "Riya_12JEE", "min-w-[84px]"
+    absent.
+
+--------------------------------------------------------------------
+4) KYA BAKI RAHA (imandaari se)
+--------------------------------------------------------------------
+  * #6 "Learn More" toast / Streak 1 day + 0 minute study: intentionally
+    NOT fixed (user ke Batch 2 order me nahi tha).
+  * Real content abhi upload hona baaki hai: 979 chapters me notes/PDF/
+    video/audio nahi hain; seed me 6 sample chapters, 6 MCQs, 4 flashcards.
+    Isliye fake PDF, fake video link, fake MCQ, fake PYQ nahi banaye gaye.
+    #41 Hindi titles/order/UI real hain, Hindi content upload ke baad hi
+    dikhega; #26 PYQ tab tak empty rahega jab tak asli PYQ na aaye.
+  * Baaki checklist items jo abhi tak nahi kiye:
+    #13 Optional subject chunna, #14 Subject-wise menu, #16 Session tag,
+    #21 Saved me Mistakes (section maujood hai, alag shortcut/flow baaki),
+    #27 Board exam countdown (real exam dates hon par), #29 Aaj ka target
+    aur revision due, #30 Timer se bina padhe XP, #36 Exam date format,
+    #38 Real users ka leaderboard, #40 Play Store launch ka baki kaam,
+    #42 Naye student ka pehla task, #44 Weekly goal badalna (tap se badalta
+    hai, dedicated control baaki), #45 Weekly din aur 0 percent label,
+    #46 Timer subject pause aur screen lock, #47 Continue card me subject
+    naam, #49 Achievement progress, #50 Weekly leaderboard, #51 Avatar aur
+    poora naam, #53 Exam date session aur custom date, #54 Track badalne
+    ki warning, #55 Galti report karna, #56 Offline download,
+    #57 Dusre phone sync, #58 Delete account / privacy data export,
+    #59 Bada font layout, #60 Doubt aur help ka rasta.
+  * #1/#2/#17/#19/#28/#31/#38/#52 ke real backend/user-data parts live
+    data aane par verify karne honge; fake data hata diya gaya hai.
