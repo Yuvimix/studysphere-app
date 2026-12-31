@@ -6,6 +6,9 @@ import { memo, useEffect, useState } from 'react';
 interface PomodoroCardProps {
   isHindi: boolean;
   sessionUserId: string | null;
+  subjects?: { id: string; name: string; hiName: string }[];
+  selectedSubjectId?: string;
+  onSelectSubject?: (id: string) => void;
   onCompleteLocal: () => void;
   onCompleteRemoteXp: (newXp?: number, awarded?: number) => void;
   onToast: (msg: string) => void;
@@ -15,6 +18,9 @@ interface PomodoroCardProps {
 function PomodoroCardInner({
   isHindi,
   sessionUserId,
+  subjects = [],
+  selectedSubjectId = '',
+  onSelectSubject,
   onCompleteLocal,
   onCompleteRemoteXp,
   onToast,
@@ -128,11 +134,30 @@ function PomodoroCardInner({
             {mm}:{ss}
           </div>
         </div>
-        <div className="flex-1 space-y-2">
-          <div className="text-[14px]" style={{ color: 'var(--text-sub)' }}>
+        <div className="flex-1 space-y-2 min-w-0">
+          {subjects.length > 0 && onSelectSubject && (
+            <select
+              value={selectedSubjectId}
+              onChange={(e) => onSelectSubject(e.target.value)}
+              aria-label={isHindi ? 'फोकस विषय चुनें' : 'Select focus subject'}
+              className="glass-input w-full rounded-full px-3 py-1.5 text-[13px] font-semibold"
+            >
+              <option value="">{isHindi ? 'सभी विषय (General Focus)' : 'General Focus'}</option>
+              {subjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {isHindi ? s.hiName : s.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="text-[13.5px]" style={{ color: 'var(--text-sub)' }}>
             {pomoRunning
-              ? 'Deep focus mode active — stay off distractions!'
-              : 'Ready for a distraction-free study block.'}
+              ? isHindi
+                ? 'गहरा फ़ोकस चालू — ध्यान भटकने से बचें!'
+                : 'Deep focus active — stay off distractions!'
+              : isHindi
+                ? '25 मिनट का बिना रुकावट अध्ययन सत्र।'
+                : 'Ready for a distraction-free study block.'}
           </div>
           <div className="flex flex-wrap gap-2">
             <button

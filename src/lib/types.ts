@@ -161,6 +161,9 @@ export interface UserState {
   theme: ThemeMode;
   liteMode?: boolean;
   lang: LangMode;
+  contentMedium?: LangMode;
+  hideOnLeaderboard?: boolean;
+  focusSubjectId?: string;
   nickname: string;
   avatar?: string;
   email: string;

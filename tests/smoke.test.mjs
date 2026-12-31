@@ -161,3 +161,21 @@ test('PDF audit bug fixes: Ray Optics Ch 9, default streak 0, formatted exam dat
   assert.match(syllabus, /The Portrait of a Lady/);
   assert.match(syllabus, /The Last Lesson/);
 });
+
+test('Next batch upgrades: XP Guide, Today Target, Study Medium, Leaderboard opt-out, Focus subject tag', () => {
+  const types = fs.readFileSync(path.join(root, 'src', 'lib', 'types.ts'), 'utf8');
+  assert.match(types, /contentMedium\?:/);
+  assert.match(types, /hideOnLeaderboard\?:/);
+  assert.match(types, /focusSubjectId\?:/);
+  const pomo = fs.readFileSync(path.join(root, 'src', 'components', 'PomodoroCard.tsx'), 'utf8');
+  assert.match(pomo, /Select focus subject/);
+  assert.match(pomo, /Break 5m/);
+  const app = fs.readFileSync(path.join(root, 'src', 'components', 'StudySphereApp.tsx'), 'utf8');
+  assert.match(app, /modal === 'xpGuide'/);
+  assert.match(app, /Today's Target:/);
+  assert.match(app, /hideOnLeaderboard/);
+  assert.match(app, /contentMedium/);
+  assert.match(app, /fcSubj/);
+  assert.match(app, /Riya_12JEE.*Class 12 · JEE/);
+  assert.match(app, /Kabir_NEET.*Class 12 · NEET/);
+});

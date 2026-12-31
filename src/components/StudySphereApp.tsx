@@ -163,7 +163,8 @@ type ModalKind =
   | 'flash'
   | 'recovery'
   | 'deleteConfirm'
-  | 'share';
+  | 'share'
+  | 'xpGuide';
 
 export default function StudySphereApp() {
   const [user, setUser] = useState<UserState>(DEFAULT_USER);
@@ -982,27 +983,45 @@ export default function StudySphereApp() {
   }, [catalogData.chapters, user]);
 
   const leaderboard = useMemo<LeaderboardEntry[]>(() => {
-    if (remoteBoard && remoteBoard.length > 0) return remoteBoard;
-    const sample: LeaderboardEntry[] = [
-      { nickname: 'Riya_12JEE', avatar: '🚀', cls: 'Class 12 · CBSE', xp: 490 },
-      { nickname: 'Kabir_NEET', avatar: '🔬', cls: 'Class 12 · CBSE', xp: 380 },
-      { nickname: 'Ananya_UP', avatar: '📚', cls: 'Class 10 · UP Board', xp: 295 },
-      {
-        nickname: `${user.nickname} (You)`,
-        avatar: user.avatar || '🎓',
-        cls: `${user.selectedClass} · ${user.selectedBoard}`,
-        xp: user.xp,
-        isMe: true,
-      },
-      { nickname: 'Devansh_9', avatar: '⚡', cls: 'Class 9 · CBSE', xp: 110 },
-    ].sort((a, b) => b.xp - a.xp);
+    const base =
+      remoteBoard && remoteBoard.length > 0
+        ? remoteBoard
+        : [
+            { nickname: 'Riya_12JEE', avatar: '🚀', cls: 'Class 12 · JEE', xp: 490 },
+            { nickname: 'Kabir_NEET', avatar: '🔬', cls: 'Class 12 · NEET', xp: 380 },
+            { nickname: 'Ananya_UP', avatar: '📚', cls: 'Class 10 · UP Board', xp: 295 },
+            {
+              nickname: `${user.nickname} (You)`,
+              avatar: user.avatar || '🎓',
+              cls:
+                user.selectedExam === 'JEE' || user.selectedExam === 'NEET'
+                  ? `${user.selectedClass} · ${user.selectedExam}`
+                  : `${user.selectedClass} · ${user.selectedBoard}`,
+              xp: user.xp,
+              isMe: true,
+            },
+            { nickname: 'Devansh_9', avatar: '⚡', cls: 'Class 9 · CBSE', xp: 110 },
+          ].sort((a, b) => b.xp - a.xp);
+    const visible = user.hideOnLeaderboard ? base.filter((s) => !s.isMe) : base;
     if (lbScope === 'track') {
-      return sample.filter(
-        (s) => s.isMe || (s.cls.includes(user.selectedClass) && s.cls.includes(user.selectedBoard)),
+      const targetTag =
+        user.selectedExam === 'JEE' || user.selectedExam === 'NEET' ? user.selectedExam : user.selectedBoard;
+      return visible.filter(
+        (s) => s.isMe || (s.cls.includes(user.selectedClass) && s.cls.includes(targetTag)),
       );
     }
-    return sample;
-  }, [remoteBoard, user.nickname, user.avatar, user.selectedClass, user.selectedBoard, user.xp, lbScope]);
+    return visible;
+  }, [
+    remoteBoard,
+    user.nickname,
+    user.avatar,
+    user.selectedClass,
+    user.selectedBoard,
+    user.selectedExam,
+    user.xp,
+    user.hideOnLeaderboard,
+    lbScope,
+  ]);
 
   const openChapter = (chId: string, initialTab: ChapterTab = 'notes') => {
     setChapterInitialTab(initialTab);
@@ -1961,6 +1980,57 @@ export default function StudySphereApp() {
                     </button>
                   </div>
 
+                  {/* Today's Target & Quick Practice */}
+                  <div className="glass rounded-[22px] p-3.5 sm:px-4 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="text-[13.5px] font-bold">
+                        {isHindi ? 'आज का लक्ष्य:' : "Today's Target:"}{' '}
+                        <span className="tabular-nums" style={{ color: 'var(--accent-1)' }}>
+                          {Math.max(0, Number(user.weeklyMinutes?.[getTodayKey()] || 0))}/
+                          {user.dailyGoalMin || 30}m
+                        </span>
+                      </div>
+                      <div className="text-[12.5px]" style={{ color: 'var(--text-dim)' }}>
+                        {user.mistakeIds.length > 0
+                          ? isHindi
+                            ? `${user.mistakeIds.length} गलतियाँ दोहराने के लिए तैयार`
+                            : `${user.mistakeIds.length} mistake${user.mistakeIds.length === 1 ? '' : 's'} due for revision`
+                          : isHindi
+                            ? 'रोज़ 1 अध्याय + कुछ MCQ हल करें।'
+                            : 'Complete 1 chapter & a few PYQ MCQs today.'}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMistakeMode(user.mistakeIds.length > 0);
+                          setSavedFilter('mistakes');
+                          goTab(2);
+                        }}
+                        className="glass-btn rounded-full px-3.5 py-1.5 text-[13px] font-bold"
+                      >
+                        {user.mistakeIds.length > 0
+                          ? isHindi
+                            ? 'गलतियाँ सुधारें'
+                            : 'Revise Mistakes'
+                          : isHindi
+                            ? 'प्रैक्टिस / PYQ'
+                            : 'Practice / PYQ'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFlashFlipped(false);
+                          setModal('flash');
+                        }}
+                        className="glass-btn rounded-full px-3.5 py-1.5 text-[13px] font-bold"
+                      >
+                        {isHindi ? 'फ़्लैशकार्ड' : 'Flashcards'}
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Track-locked Continue / Start Studying Card */}
                   {resumeChapter &&
                     (() => {
@@ -2025,6 +2095,9 @@ export default function StudySphereApp() {
                     <PomodoroCard
                       isHindi={isHindi}
                       sessionUserId={sessionUserId}
+                      subjects={visibleSubjects}
+                      selectedSubjectId={user.focusSubjectId || ''}
+                      onSelectSubject={(sid) => setUser((u) => ({ ...u, focusSubjectId: sid }))}
                       onCompleteLocal={handlePomoCompleteLocal}
                       onCompleteRemoteXp={handlePomoCompleteRemoteXp}
                       onToast={toast}
@@ -3342,6 +3415,53 @@ export default function StudySphereApp() {
                     <h2 className="font-bold text-[15px]">Preferences, Privacy &amp; Help</h2>
                     <div className="flex flex-wrap gap-2">
                       <button
+                        type="button"
+                        onClick={() => {
+                          const next = (user.contentMedium || user.lang) === 'hi' ? 'en' : 'hi';
+                          setUser((u) => ({ ...u, contentMedium: next }));
+                          toast(
+                            next === 'hi'
+                              ? 'Study Medium: Hindi Medium set'
+                              : 'Study Medium: English Medium set',
+                          );
+                        }}
+                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-semibold flex items-center gap-1.5"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" style={{ color: 'var(--accent-1)' }} />
+                        {isHindi ? 'माध्यम:' : 'Medium:'}{' '}
+                        {(user.contentMedium || user.lang) === 'hi' ? 'Hindi' : 'English'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !user.hideOnLeaderboard;
+                          setUser((u) => ({ ...u, hideOnLeaderboard: next }));
+                          toast(next ? 'Hidden from public leaderboard preview.' : 'Visible on leaderboard.');
+                        }}
+                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-semibold flex items-center gap-1.5"
+                      >
+                        {user.hideOnLeaderboard ? (
+                          <EyeOff className="w-3.5 h-3.5" />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5" />
+                        )}
+                        {user.hideOnLeaderboard
+                          ? isHindi
+                            ? 'लीडरबोर्ड: छुपा हुआ'
+                            : 'Leaderboard: Hidden'
+                          : isHindi
+                            ? 'लीडरबोर्ड: दिख रहा'
+                            : 'Leaderboard: Visible'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setModal('xpGuide')}
+                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-semibold flex items-center gap-1.5"
+                      >
+                        <Zap className="w-3.5 h-3.5" style={{ color: 'var(--accent-3)' }} />
+                        {isHindi ? 'XP गाइड' : 'XP Guide'}
+                      </button>
+                      <button
                         onClick={() => setUser((u) => ({ ...u, liteMode: !u.liteMode }))}
                         className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-semibold flex items-center gap-1.5"
                         style={
@@ -3360,10 +3480,14 @@ export default function StudySphereApp() {
                         <Bell className="w-3.5 h-3.5" /> Enable Reminders
                       </button>
                       <button
-                        onClick={() => setModal('bug')}
+                        onClick={() => {
+                          setReportTargetMcq(null);
+                          setModal('bug');
+                        }}
                         className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-semibold flex items-center gap-1.5"
                       >
-                        <Bug className="w-3.5 h-3.5" /> Report Bug
+                        <Bug className="w-3.5 h-3.5" />{' '}
+                        {isHindi ? 'मदद / गलती रिपोर्ट करें' : 'Help / Report Mistake'}
                       </button>
                       <Link
                         href="/privacy"
@@ -4009,6 +4133,21 @@ export default function StudySphereApp() {
                       border: `1px solid ${flashFlipped ? 'var(--pill-active-border)' : 'var(--glass-border)'}`,
                     }}
                   >
+                    {(() => {
+                      const fcSubj = catalogData.subjects.find((s) => s.id === flashCard.subjectId);
+                      return fcSubj ? (
+                        <span
+                          className="px-2.5 py-0.5 rounded-full text-[12px] font-bold mb-2"
+                          style={{
+                            background: 'var(--pill-active)',
+                            color: 'var(--accent-1)',
+                            border: '1px solid var(--pill-active-border)',
+                          }}
+                        >
+                          {isHindi ? fcSubj.hiName : fcSubj.name}
+                        </span>
+                      ) : null;
+                    })()}
                     <div
                       className="text-[12px] font-bold uppercase mb-2"
                       style={{ color: 'var(--text-dim)' }}
@@ -4342,6 +4481,65 @@ export default function StudySphereApp() {
                   onClose={() => setModal('none')}
                   onToast={toast}
                 />
+              )}
+
+              {modal === 'xpGuide' && (
+                <div className="space-y-3.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-[17px]">
+                      {isHindi ? 'XP और लेवल गाइड' : 'XP & Levels Guide'}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setModal('none')}
+                      className="glass-btn w-9 h-9 rounded-full flex items-center justify-center"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p className="text-[13.5px]" style={{ color: 'var(--text-sub)' }}>
+                    {isHindi
+                      ? 'रोज़ कोई XP लिमिट नहीं है — जितना सच में पढ़ेंगे, उतना XP मिलेगा।'
+                      : 'No daily XP cap — genuine study always earns fair verified XP.'}
+                  </p>
+                  <div className="space-y-2 text-[14px]">
+                    {[
+                      { label: isHindi ? 'सही MCQ उत्तर' : 'Correct MCQ Answer', xp: '+5 XP' },
+                      { label: isHindi ? 'फ़्लैशकार्ड रिवीज़न' : 'Flashcard Mastered', xp: '+10 XP' },
+                      { label: isHindi ? 'ऑडियो / नोट्स पूर्ण' : 'Notes / Audio Complete', xp: '+15–20 XP' },
+                      { label: isHindi ? '25m फोकस टाइमर पूर्ण' : '25m Focus Session', xp: '+25 XP' },
+                    ].map((row) => (
+                      <div
+                        key={row.label}
+                        className="rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2"
+                        style={{ background: 'var(--glass-soft)', border: '1px solid var(--glass-border)' }}
+                      >
+                        <span className="font-semibold">{row.label}</span>
+                        <span
+                          className="font-mono font-bold tabular-nums"
+                          style={{ color: 'var(--accent-2)' }}
+                        >
+                          {row.xp}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <div
+                    className="rounded-2xl p-3 text-[13px]"
+                    style={{ background: 'var(--pill-active)', color: 'var(--text-sub)' }}
+                  >
+                    {isHindi
+                      ? 'हर 100 XP पर नया लेवल अनलॉक होता है: Beginner → Scholar (Lv 2) → Dedicated Scholar (Lv 5) → Board Master (Lv 10) → JEE/NEET Warrior (Lv 20)।'
+                      : 'Every 100 XP unlocks the next level: Beginner → Scholar (Lv 2) → Dedicated Scholar (Lv 5) → Board Master (Lv 10) → JEE/NEET Warrior (Lv 20).'}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setModal('none')}
+                    className="primary-btn w-full rounded-full py-2.5 text-[14px] font-bold"
+                  >
+                    {isHindi ? 'समझ गया' : 'Got It'}
+                  </button>
+                </div>
               )}
             </motion.div>
           </motion.div>
