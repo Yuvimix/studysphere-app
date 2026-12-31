@@ -45,6 +45,7 @@ import type {
   AppData,
   AppSettings,
   Chapter,
+  ChapterTab,
   ContentTag,
   ExamCountdown,
   Flashcard,
@@ -63,10 +64,11 @@ import {
   daysUntil,
   downloadTextFile,
   formatShortTrack,
+  formatStudentTrack,
   getLevelInfo,
   getSyllabusStatus,
   getTodayKey,
-  isSeniorClass,
+  mergeDefaultCountdowns,
   sanitizeHttpsUrl,
   subjectMatchesTrack,
   validateNickname,
@@ -80,6 +82,7 @@ import {
   Bookmark,
   Bug,
   CalendarClock,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -90,6 +93,7 @@ import {
   EyeOff,
   FileText,
   Flame,
+  Headphones,
   HelpCircle,
   Home,
   Layers,
@@ -109,6 +113,7 @@ import {
   Trash2,
   Trophy,
   User,
+  Video,
   X,
   Zap,
 } from 'lucide-react';
@@ -132,12 +137,10 @@ const TERMS_KEY = 'studysphere_terms_accepted_v1';
 const DATA_KEY = 'studysphere_data_v1';
 const getUserKey = (uid?: string | null) => `${USER_KEY_PREFIX}${uid || 'guest'}`;
 const getOnboardedKey = (uid?: string | null) => `${ONBOARDED_KEY_PREFIX}${uid || 'guest'}`;
-const PAGE_SIZE = 20;
-
 const NAV_ITEMS: { id: MainTab; en: string; hi: string; icon: typeof Home }[] = [
   { id: 'home', en: 'Home', hi: 'होम', icon: Home },
-  { id: 'study', en: 'Study Hub', hi: 'स्टडी हब', icon: BookOpen },
-  { id: 'quiz', en: 'MCQ Quiz', hi: 'MCQ क्विज़', icon: HelpCircle },
+  { id: 'study', en: 'Study', hi: 'पढ़ाई', icon: BookOpen },
+  { id: 'saved', en: 'Saved', hi: 'सेव्ड', icon: Bookmark },
   { id: 'profile', en: 'Profile', hi: 'प्रोफ़ाइल', icon: User },
 ];
 
@@ -168,7 +171,10 @@ export default function StudySphereApp() {
   const [tabIdx, setTabIdx] = useState(0);
   const [slideDir, setSlideDir] = useState(1);
   const [activeSubjectId, setActiveSubjectId] = useState<string | null>(null);
+  const [menuChapterId, setMenuChapterId] = useState<string | null>(null);
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
+  const [chapterInitialTab, setChapterInitialTab] = useState<ChapterTab>('notes');
+  const [savedFilter, setSavedFilter] = useState<'all' | 'bookmarks' | 'offline' | 'mistakes'>('all');
   const [showAdmin, setShowAdmin] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
   const [showAllNotifs, setShowAllNotifs] = useState(false);
@@ -178,7 +184,6 @@ export default function StudySphereApp() {
   // Track & filter toggles
   const [showAllTracks, setShowAllTracks] = useState(false);
   const [tagFilter, setTagFilter] = useState<'All' | ContentTag>('All');
-  const [chapterLimit, setChapterLimit] = useState(PAGE_SIZE);
   const [searchQuery, setSearchQuery] = useState('');
   const [savedOnly, setSavedOnly] = useState(false);
 
@@ -332,6 +337,7 @@ export default function StudySphereApp() {
         setData((prev) => ({
           ...prev,
           ...parsedD,
+          countdowns: mergeDefaultCountdowns(parsedD.countdowns || prev.countdowns),
           settings: { ...DEFAULT_SETTINGS, ...(parsedD.settings || {}) },
         }));
       }
@@ -419,6 +425,7 @@ export default function StudySphereApp() {
         if (showNotifs) return setShowNotifs(false);
         if (activeChapterId) return setActiveChapterId(null);
         if (showAdmin) return setShowAdmin(false);
+        if (menuChapterId) return setMenuChapterId(null);
         if (activeSubjectId) return setActiveSubjectId(null);
         if (tabIdx > 0) return setTabIdx(0);
         appPlugin.exitApp();
@@ -431,7 +438,17 @@ export default function StudySphereApp() {
       urlHandle?.remove();
       backHandle?.remove();
     };
-  }, [showGlobalSearch, modal, showNotifs, activeChapterId, showAdmin, activeSubjectId, tabIdx, toast]);
+  }, [
+    showGlobalSearch,
+    modal,
+    showNotifs,
+    activeChapterId,
+    showAdmin,
+    menuChapterId,
+    activeSubjectId,
+    tabIdx,
+    toast,
+  ]);
 
   // Persist local state isolated per account (split & debounced for mobile 120Hz fluidity)
   useEffect(() => {
@@ -584,7 +601,9 @@ export default function StudySphereApp() {
           ...(remoteContent.mcqs ? { mcqs: remoteContent.mcqs } : {}),
           ...(remoteContent.flashcards ? { flashcards: remoteContent.flashcards } : {}),
           ...(remoteContent.notifications ? { notifications: remoteContent.notifications } : {}),
-          ...(remoteContent.countdowns ? { countdowns: remoteContent.countdowns } : {}),
+          ...(remoteContent.countdowns
+            ? { countdowns: mergeDefaultCountdowns(remoteContent.countdowns) }
+            : {}),
           ...(remoteContent.bugs ? { bugs: remoteContent.bugs } : {}),
           ...(remoteContent.settings ? { settings: { ...DEFAULT_SETTINGS, ...remoteContent.settings } } : {}),
         }));
@@ -724,6 +743,7 @@ export default function StudySphereApp() {
         if (showNotifs) return setShowNotifs(false);
         if (activeChapterId) return setActiveChapterId(null);
         if (showAdmin) return setShowAdmin(false);
+        if (menuChapterId) return setMenuChapterId(null);
         if (activeSubjectId) return setActiveSubjectId(null);
       }
       if (
@@ -745,6 +765,7 @@ export default function StudySphereApp() {
     showNotifs,
     activeChapterId,
     showAdmin,
+    menuChapterId,
     activeSubjectId,
     tabIdx,
     goTab,
@@ -759,7 +780,12 @@ export default function StudySphereApp() {
   const activeTab = NAV_ITEMS[tabIdx].id;
 
   const isHindi = user.lang === 'hi';
-  const trackLabel = `${user.selectedClass} · ${user.selectedBoard}${isSeniorClass(user.selectedClass) && user.selectedStream ? ` · ${user.selectedStream}` : ''} · ${user.selectedExam}`;
+  const trackLabel = formatStudentTrack(
+    user.selectedClass,
+    user.selectedBoard,
+    user.selectedStream,
+    user.selectedExam,
+  );
 
   // Track-filtered Subjects, Countdowns, Chapters, MCQs, Notifications
   const visibleSubjects = useMemo(() => {
@@ -779,10 +805,10 @@ export default function StudySphereApp() {
 
   const visibleCountdowns = useMemo(() => {
     const filtered = data.countdowns.filter((cd) =>
-      countdownMatchesTrack(cd, user.selectedClass, user.selectedStream, user.selectedExam),
+      countdownMatchesTrack(cd, user.selectedClass, user.selectedBoard, user.selectedExam),
     );
-    return filtered.length > 0 ? filtered : data.countdowns;
-  }, [data.countdowns, user.selectedClass, user.selectedStream, user.selectedExam]);
+    return filtered.slice(0, 1);
+  }, [data.countdowns, user.selectedClass, user.selectedBoard, user.selectedExam]);
 
   const visibleNotifications = useMemo(() => {
     if (showAllNotifs) return data.notifications;
@@ -843,22 +869,75 @@ export default function StudySphereApp() {
     () => data.chapters.find((c) => c.id === activeChapterId) || null,
     [data.chapters, activeChapterId],
   );
+  const menuChapter = useMemo(
+    () => data.chapters.find((c) => c.id === menuChapterId) || null,
+    [data.chapters, menuChapterId],
+  );
   const siblingChapters = useMemo(() => {
     if (!activeChapter) return [];
-    return data.chapters.filter((c) => c.subjectId === activeChapter.subjectId && c.published !== false);
-  }, [data.chapters, activeChapter]);
+    return data.chapters.filter(
+      (c) =>
+        c.subjectId === activeChapter.subjectId &&
+        c.published !== false &&
+        chapterMatchesTrack(
+          c,
+          user.selectedBoard,
+          user.selectedClass,
+          user.selectedStream,
+          user.selectedExam,
+        ),
+    );
+  }, [
+    data.chapters,
+    activeChapter,
+    user.selectedBoard,
+    user.selectedClass,
+    user.selectedStream,
+    user.selectedExam,
+  ]);
   const activeSubject = useMemo(
-    () => data.subjects.find((s) => s.id === (activeChapter?.subjectId || activeSubjectId)) || null,
-    [data.subjects, activeChapter, activeSubjectId],
+    () =>
+      data.subjects.find(
+        (s) => s.id === (activeChapter?.subjectId || menuChapter?.subjectId || activeSubjectId),
+      ) || null,
+    [data.subjects, activeChapter, menuChapter, activeSubjectId],
   );
 
+  // Track-locked Continue Studying: never leak a Board chapter to JEE/NEET or vice versa!
   const resumeChapter = useMemo(() => {
     if (user.lastChapterId) {
-      const found = data.chapters.find((c) => c.id === user.lastChapterId && c.published !== false);
+      const found = data.chapters.find(
+        (c) =>
+          c.id === user.lastChapterId &&
+          chapterMatchesTrack(
+            c,
+            user.selectedBoard,
+            user.selectedClass,
+            user.selectedStream,
+            user.selectedExam,
+          ),
+      );
       if (found) return found;
     }
-    return data.chapters.find((c) => c.published !== false) || null;
-  }, [data.chapters, user.lastChapterId]);
+    return (
+      data.chapters.find((c) =>
+        chapterMatchesTrack(
+          c,
+          user.selectedBoard,
+          user.selectedClass,
+          user.selectedStream,
+          user.selectedExam,
+        ),
+      ) || null
+    );
+  }, [
+    data.chapters,
+    user.lastChapterId,
+    user.selectedBoard,
+    user.selectedClass,
+    user.selectedStream,
+    user.selectedExam,
+  ]);
 
   const quizPool = useMemo(() => {
     let base = data.mcqs.filter((m) => m.published !== false);
@@ -902,7 +981,7 @@ export default function StudySphereApp() {
           user.selectedExam,
         ),
     );
-    const pool = relevant.length > 0 ? relevant : data.chapters;
+    const pool = relevant;
     if (pool.length === 0) return 0;
     const mastered = pool.filter((c) => getSyllabusStatus(c.id, user) === 'mastered').length;
     return Math.round((mastered / pool.length) * 100);
@@ -931,9 +1010,18 @@ export default function StudySphereApp() {
     return sample;
   }, [remoteBoard, user.nickname, user.avatar, user.selectedClass, user.selectedBoard, user.xp, lbScope]);
 
-  const openChapter = (chId: string) => {
+  const openChapter = (chId: string, initialTab: ChapterTab = 'notes') => {
+    setChapterInitialTab(initialTab);
     setActiveChapterId(chId);
     setUser((u) => ({ ...u, lastChapterId: chId }));
+  };
+
+  const openChapterMenu = (chId: string) => {
+    const found = data.chapters.find((c) => c.id === chId);
+    if (found) setActiveSubjectId(found.subjectId);
+    setMenuChapterId(chId);
+    setUser((u) => ({ ...u, lastChapterId: chId }));
+    goTab(1);
   };
 
   const handleAnswerMcq = useCallback(
@@ -1451,7 +1539,7 @@ export default function StudySphereApp() {
               swWaiting.postMessage({ type: 'SKIP_WAITING' });
               window.location.reload();
             }}
-            className="primary-btn rounded-full px-4 py-2 text-[12px] font-bold shadow-xl pointer-events-auto"
+            className="primary-btn rounded-full px-4 py-2 text-[13.5px] font-bold shadow-xl pointer-events-auto"
           >
             New update available · Tap to Refresh
           </button>
@@ -1464,7 +1552,7 @@ export default function StudySphereApp() {
                 initial={{ opacity: 0, y: -14, scale: 0.9 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -10, scale: 0.94 }}
-                className="glass-strong rounded-full px-4 py-2 text-[12.5px] font-bold"
+                className="glass-strong rounded-full px-4 py-2 text-[14px] font-bold"
               >
                 {t.msg}
               </motion.div>
@@ -1487,7 +1575,7 @@ export default function StudySphereApp() {
           </div>
           <div className="min-w-0">
             <div className="font-bold text-[15.5px] tracking-tight truncate">StudySphere</div>
-            <div className="text-[11px] font-medium truncate" style={{ color: 'var(--text-dim)' }}>
+            <div className="text-[12px] font-medium truncate" style={{ color: 'var(--text-dim)' }}>
               Class 9–12
             </div>
           </div>
@@ -1529,7 +1617,7 @@ export default function StudySphereApp() {
                 setShowAdmin(true);
                 if (isSupabaseConfigured) refreshAdminStats();
               }}
-              className="glass-btn w-full flex items-center gap-2.5 px-3.5 min-h-[42px] rounded-2xl text-[13px] font-semibold"
+              className="glass-btn w-full flex items-center gap-2.5 px-3.5 min-h-[42px] rounded-2xl text-[14.5px] font-semibold"
             >
               <Shield className="w-[17px] h-[17px]" style={{ color: 'var(--accent-2)' }} />
               <span>{isHindi ? 'एडमिन पैनल' : 'Admin Panel'}</span>
@@ -1539,7 +1627,7 @@ export default function StudySphereApp() {
             className="rounded-2xl p-3"
             style={{ background: 'var(--glass-soft)', border: '1px solid var(--glass-border)' }}
           >
-            <div className="flex justify-between text-[11px] font-bold mb-1">
+            <div className="flex justify-between text-[12px] font-bold mb-1">
               <span>Lv {levelInfo.level}</span>
               <span style={{ color: 'var(--accent-2)' }}>{user.xp} XP</span>
             </div>
@@ -1555,7 +1643,7 @@ export default function StudySphereApp() {
         {/* Admin-controlled Notice / Maintenance Banner */}
         {data.settings.bannerEnabled && data.settings.bannerText && (
           <div
-            className="rounded-2xl px-4 py-2 mb-2 text-[12.5px] font-semibold text-center shrink-0"
+            className="rounded-2xl px-4 py-2 mb-2 text-[14px] font-semibold text-center shrink-0"
             style={{
               background:
                 data.settings.bannerType === 'warning'
@@ -1581,13 +1669,18 @@ export default function StudySphereApp() {
             </div>
             <button
               onClick={() => setModal('quickTrack')}
-              className="glass-btn rounded-full px-3 min-h-[38px] text-[12px] font-semibold flex items-center gap-1.5 truncate max-w-[230px] sm:max-w-[330px]"
+              className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-semibold flex items-center gap-1.5 truncate max-w-[235px] sm:max-w-[340px]"
             >
               <span>{user.avatar || '🎓'}</span>
               <span className="truncate">
-                {formatShortTrack(user.selectedClass, user.selectedBoard, user.selectedStream)}
+                {formatShortTrack(
+                  user.selectedClass,
+                  user.selectedBoard,
+                  user.selectedStream,
+                  user.selectedExam,
+                )}
               </span>
-              <ChevronDown className="w-3.5 h-3.5 opacity-60 shrink-0" />
+              <ChevronDown className="w-4 h-4 opacity-60 shrink-0" />
             </button>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -1602,7 +1695,7 @@ export default function StudySphereApp() {
             </button>
             <button
               onClick={() => setUser((u) => ({ ...u, lang: u.lang === 'en' ? 'hi' : 'en' }))}
-              className="glass-btn rounded-full min-w-[36px] h-9 px-2.5 text-[11.5px] font-bold flex items-center justify-center shrink-0"
+              className="glass-btn rounded-full min-w-[38px] h-9 px-2.5 text-[14px] font-bold flex items-center justify-center shrink-0"
             >
               {isHindi ? 'EN' : 'हिं'}
             </button>
@@ -1620,7 +1713,7 @@ export default function StudySphereApp() {
             >
               <Bell className="w-4 h-4" />
               {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[9.5px] font-bold flex items-center justify-center">
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[13.5px] font-bold flex items-center justify-center leading-none">
                   {unreadCount}
                 </span>
               )}
@@ -1630,7 +1723,7 @@ export default function StudySphereApp() {
 
         {/* Swipe indicator */}
         <div
-          className="flex items-center justify-between px-1.5 mb-2 text-[11px] shrink-0"
+          className="flex items-center justify-between px-1.5 mb-2 text-[12px] shrink-0"
           style={{ color: 'var(--text-dim)' }}
         >
           <div className="flex items-center gap-1.5">
@@ -1711,9 +1804,11 @@ export default function StudySphereApp() {
                   <div className="glass rounded-[26px] p-4 sm:p-5">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                          <span
-                            className="text-[11px] font-bold px-2.5 py-0.5 rounded-full"
+                        <div className="flex flex-wrap items-center gap-2 mb-2">
+                          <button
+                            type="button"
+                            onClick={() => setModal('quickTrack')}
+                            className="text-[14px] font-bold px-3 py-1 rounded-full cursor-pointer flex items-center gap-1"
                             style={{
                               background: 'var(--pill-active)',
                               border: '1px solid var(--pill-active-border)',
@@ -1721,47 +1816,49 @@ export default function StudySphereApp() {
                             }}
                           >
                             {trackLabel}
-                          </span>
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          </button>
                           <button
+                            type="button"
                             onClick={openShareStreak}
-                            className="text-[11px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1 cursor-pointer tabular-nums"
+                            className="text-[14px] font-bold px-3 py-1 rounded-full flex items-center gap-1.5 cursor-pointer tabular-nums"
                             style={{
                               background: 'rgba(245,158,11,0.14)',
                               color: 'var(--accent-3)',
                               border: '1px solid rgba(245,158,11,0.32)',
                             }}
                           >
-                            <Flame className="w-3 h-3" />
-                            {user.streak}d <Share2 className="w-3 h-3" />
+                            <Flame className="w-3.5 h-3.5" />
+                            {user.streak} {isHindi ? 'दिन' : 'day'} <Share2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                        <h1 className="text-xl sm:text-2xl font-bold">
+                        <h1 className="text-[22px] sm:text-[26px] font-bold leading-tight">
                           {isHindi ? `नमस्ते, ${user.nickname}` : `Namaste, ${user.nickname}`}
                         </h1>
-                        <p className="text-[13px] mt-0.5 tabular-nums" style={{ color: 'var(--text-sub)' }}>
+                        <p className="text-[14.5px] mt-1 tabular-nums" style={{ color: 'var(--text-sub)' }}>
                           {isHindi
                             ? `सिलेबस पूर्ण: ${syllabusMasteredPct}%`
-                            : `Syllabus progress: ${syllabusMasteredPct}%`}
+                            : `Syllabus complete: ${syllabusMasteredPct}%`}
                         </p>
                       </div>
                       <div className="flex items-center gap-2.5 shrink-0">
-                        <div className="glass-tile rounded-2xl px-4 py-2 text-center min-w-[82px]">
-                          <div className="text-[11px] font-semibold" style={{ color: 'var(--text-dim)' }}>
+                        <div className="glass-tile rounded-2xl px-4 py-2.5 text-center min-w-[84px]">
+                          <div className="text-[13.5px] font-semibold" style={{ color: 'var(--text-dim)' }}>
                             {isHindi ? 'लेवल' : 'Level'}
                           </div>
                           <div
-                            className="text-xl font-extrabold tabular-nums"
+                            className="text-[22px] font-extrabold tabular-nums leading-tight"
                             style={{ color: 'var(--accent-1)' }}
                           >
                             {levelInfo.level}
                           </div>
                         </div>
-                        <div className="glass-tile rounded-2xl px-4 py-2 text-center min-w-[92px]">
-                          <div className="text-[11px] font-semibold" style={{ color: 'var(--text-dim)' }}>
+                        <div className="glass-tile rounded-2xl px-4 py-2.5 text-center min-w-[96px]">
+                          <div className="text-[13.5px] font-semibold" style={{ color: 'var(--text-dim)' }}>
                             {isHindi ? 'कुल XP' : 'XP'}
                           </div>
                           <div
-                            className="text-xl font-extrabold tabular-nums"
+                            className="text-[22px] font-extrabold tabular-nums leading-tight"
                             style={{ color: 'var(--accent-2)' }}
                           >
                             {user.xp}
@@ -1769,8 +1866,8 @@ export default function StudySphereApp() {
                         </div>
                       </div>
                     </div>
-                    <div className="mt-3.5 pt-3 border-t" style={{ borderColor: 'var(--glass-border)' }}>
-                      <div className="flex justify-between text-[12px] mb-1.5">
+                    <div className="mt-4 pt-3 border-t" style={{ borderColor: 'var(--glass-border)' }}>
+                      <div className="flex justify-between text-[13.5px] mb-1.5">
                         <span className="font-semibold" style={{ color: 'var(--text-sub)' }}>
                           {levelInfo.title}
                         </span>
@@ -1778,19 +1875,112 @@ export default function StudySphereApp() {
                           {levelInfo.into} / 100 XP → Lv {levelInfo.level + 1}
                         </span>
                       </div>
-                      <div className="h-2 rounded-full overflow-hidden bg-slate-400/20">
+                      <div className="h-2.5 rounded-full overflow-hidden bg-slate-400/20">
                         <div className="xp-fill h-full rounded-full" style={{ width: `${levelInfo.pct}%` }} />
                       </div>
                     </div>
                   </div>
 
-                  {/* Continue Where You Left Off Card */}
+                  {/* Single Matching Exam Countdown */}
+                  {visibleCountdowns.map((cd) => (
+                    <div
+                      key={cd.id}
+                      className="glass rounded-[22px] px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div
+                          className="text-[13.5px] font-semibold flex items-center gap-2"
+                          style={{ color: 'var(--text-sub)' }}
+                        >
+                          <CalendarClock className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-3)' }} />
+                          <span className="truncate">{cd.label}</span>
+                        </div>
+                        <div
+                          className="text-[14.5px] font-mono mt-0.5 tabular-nums"
+                          style={{ color: 'var(--text-dim)' }}
+                        >
+                          {cd.targetDate}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div
+                          className="text-[24px] font-extrabold font-mono leading-tight tabular-nums"
+                          style={{ color: 'var(--accent-1)' }}
+                        >
+                          {daysUntil(cd.targetDate)}
+                        </div>
+                        <div className="text-[13.5px] font-semibold" style={{ color: 'var(--text-dim)' }}>
+                          {isHindi ? 'दिन बाकी' : 'days left'}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+
+                  {/* Primary Home Shortcuts: Study + Saved & Downloads */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuChapterId(null);
+                        setActiveSubjectId(null);
+                        goTab(1);
+                      }}
+                      className="glass-tile rounded-[24px] p-5 flex items-center justify-between gap-3 text-left"
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div
+                          className="w-12 h-12 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-sm"
+                          style={{ background: 'var(--accent-grad)' }}
+                        >
+                          <BookOpen className="w-6 h-6" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-[18px]">{isHindi ? 'पढ़ाई (Study)' : 'Study'}</div>
+                          <div className="text-[14px]" style={{ color: 'var(--text-sub)' }}>
+                            {visibleSubjects.length} {isHindi ? 'विषय · सभी चैप्टर' : 'subjects · all chapters'}
+                          </div>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-5 h-5 shrink-0" style={{ color: 'var(--text-dim)' }} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSavedFilter('all');
+                        goTab(2);
+                      }}
+                      className="glass-tile rounded-[24px] p-5 flex items-center justify-between gap-3 text-left"
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div
+                          className="w-12 h-12 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-sm"
+                          style={{ background: 'linear-gradient(135deg,#059669,#0d9488)' }}
+                        >
+                          <Bookmark className="w-6 h-6" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-[18px]">
+                            {isHindi ? 'सेव्ड और डाउनलोड' : 'Saved & Downloads'}
+                          </div>
+                          <div className="text-[14px] tabular-nums" style={{ color: 'var(--text-sub)' }}>
+                            {user.bookmarks.length + user.offlineSaved.length} {isHindi ? 'सेव्ड' : 'saved'} ·{' '}
+                            {user.mistakeIds.length} {isHindi ? 'गलतियाँ' : 'mistakes'}
+                          </div>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-5 h-5 shrink-0" style={{ color: 'var(--text-dim)' }} />
+                    </button>
+                  </div>
+
+                  {/* Track-locked Continue Studying Card */}
                   {resumeChapter && (
                     <button
-                      onClick={() => openChapter(resumeChapter.id)}
+                      type="button"
+                      onClick={() => openChapterMenu(resumeChapter.id)}
                       className="w-full glass-tile rounded-[22px] p-4 flex items-center justify-between gap-3 text-left"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex items-center gap-3.5 min-w-0">
                         <div
                           className="w-11 h-11 rounded-2xl flex items-center justify-center text-white shrink-0"
                           style={{ background: 'var(--accent-grad)' }}
@@ -1799,65 +1989,26 @@ export default function StudySphereApp() {
                         </div>
                         <div className="min-w-0">
                           <div
-                            className="text-[10.5px] font-bold uppercase"
+                            className="text-[13.5px] font-bold uppercase tracking-wide"
                             style={{ color: 'var(--accent-1)' }}
                           >
-                            {isHindi ? 'जहाँ छोड़ा था वहाँ से जारी रखें' : 'Continue Learning'}
+                            {isHindi ? 'जहाँ छोड़ा था वहीं से जारी रखें' : 'Continue Studying'}
                           </div>
-                          <div className="font-bold text-[14.5px] truncate">
+                          <div className="font-bold text-[16px] truncate">
                             {isHindi ? resumeChapter.hiTitle : resumeChapter.title}
                           </div>
-                          <div className="text-[11px]" style={{ color: 'var(--text-dim)' }}>
+                          <div className="text-[13.5px]" style={{ color: 'var(--text-dim)' }}>
                             {resumeChapter.num} · {resumeChapter.classLevel} · {resumeChapter.duration}
                           </div>
                         </div>
                       </div>
-                      <span className="primary-btn rounded-full px-3.5 py-1.5 text-[12px] font-bold shrink-0">
-                        Resume →
+                      <span className="primary-btn rounded-full px-4 min-h-[40px] flex items-center text-[14px] font-bold shrink-0">
+                        {isHindi ? 'खोलें →' : 'Open →'}
                       </span>
                     </button>
                   )}
 
-                  {/* Filtered Exam Countdowns */}
-                  <div
-                    className={`grid grid-cols-1 gap-3 ${visibleCountdowns.length >= 3 ? 'sm:grid-cols-3' : visibleCountdowns.length === 2 ? 'sm:grid-cols-2' : ''}`}
-                  >
-                    {visibleCountdowns.map((cd) => (
-                      <div
-                        key={cd.id}
-                        className="glass-tile rounded-[20px] px-4 py-3 flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div
-                            className="text-[11px] font-semibold flex items-center gap-1"
-                            style={{ color: 'var(--text-dim)' }}
-                          >
-                            <CalendarClock className="w-3.5 h-3.5" style={{ color: 'var(--accent-3)' }} />
-                            <span className="truncate">{cd.label}</span>
-                          </div>
-                          <div
-                            className="text-[11.5px] font-mono mt-0.5"
-                            style={{ color: 'var(--text-sub)' }}
-                          >
-                            {cd.targetDate}
-                          </div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <div
-                            className="text-xl font-extrabold font-mono"
-                            style={{ color: 'var(--accent-1)' }}
-                          >
-                            {daysUntil(cd.targetDate)}
-                          </div>
-                          <div className="text-[10.5px] font-semibold" style={{ color: 'var(--text-dim)' }}>
-                            days left
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Weekly Streak Dots + Chart + Pomodoro */}
+                  {/* Daily Goal Ring + Isolated Pomodoro Timer */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     <WeeklyChart
                       studyDays={user.studyDays}
@@ -1866,12 +2017,11 @@ export default function StudySphereApp() {
                       dailyGoalMin={user.dailyGoalMin || 30}
                       onChangeGoal={(mins) => {
                         setUser((u) => ({ ...u, dailyGoalMin: mins }));
-                        toast(`Daily goal set to ${mins} min!`);
+                        toast(isHindi ? `दैनिक लक्ष्य ${mins} मिनट सेट हुआ!` : `Daily goal set to ${mins} min!`);
                       }}
                       isHindi={isHindi}
                     />
 
-                    {/* Pomodoro Focus Timer (isolated to stop 1Hz parent re-renders) */}
                     <PomodoroCard
                       isHindi={isHindi}
                       sessionUserId={sessionUserId}
@@ -1882,15 +2032,16 @@ export default function StudySphereApp() {
                     />
                   </div>
 
-                  {/* Quick Tools */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <button
-                      onClick={() => {
-                        setFlashFlipped(false);
-                        setModal('flash');
-                      }}
-                      className="glass-tile rounded-[22px] p-4 flex items-center gap-3.5 text-left"
-                    >
+                  {/* Quick Formula Flashcards Shortcut */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFlashFlipped(false);
+                      setModal('flash');
+                    }}
+                    className="w-full glass-tile rounded-[22px] p-4 flex items-center justify-between gap-3.5 text-left"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
                       <div
                         className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
                         style={{ background: 'rgba(245,158,11,0.16)', color: 'var(--accent-3)' }}
@@ -1898,732 +2049,844 @@ export default function StudySphereApp() {
                         <Sparkles className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-bold text-[14.5px]">Formula Flashcards</div>
-                        <div className="text-[12px] tabular-nums" style={{ color: 'var(--text-dim)' }}>
-                          {data.flashcards.length} cards
+                        <div className="font-bold text-[16px]">
+                          {isHindi ? 'फ़ॉर्मूला फ़्लैशकार्ड' : 'Formula Flashcards'}
+                        </div>
+                        <div className="text-[13.5px] tabular-nums" style={{ color: 'var(--text-dim)' }}>
+                          {data.flashcards.length} {isHindi ? 'कार्ड रिवीज़न के लिए' : 'cards ready to revise'}
                         </div>
                       </div>
-                    </button>
-                    <button
-                      onClick={() => {
-                        resetQuiz(true);
-                        goTab(2);
-                      }}
-                      className="glass-tile rounded-[22px] p-4 flex items-center gap-3.5 text-left"
-                    >
-                      <div
-                        className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
-                        style={{ background: 'rgba(225,29,72,0.12)', color: 'var(--accent-danger)' }}
+                    </div>
+                    <ChevronRight className="w-5 h-5 shrink-0" style={{ color: 'var(--text-dim)' }} />
+                  </button>
+                </>
+              )}
+
+              {/* ================= STUDY (Vertical Drill-Down: Subjects -> ALL Chapters -> Chapter Menu) ================= */}
+              {activeTab === 'study' && (
+                <div className="space-y-3.5">
+                  {/* Breadcrumb Bar */}
+                  <div className="glass rounded-[20px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuChapterId(null);
+                          setActiveSubjectId(null);
+                        }}
+                        className="cursor-pointer bg-transparent border-0 p-0 font-bold"
+                        style={{ color: activeSubjectId ? 'var(--accent-1)' : 'var(--text-main)' }}
                       >
-                        <BookMarked className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="font-bold text-[14.5px]">Mistake Book</div>
-                        <div className="text-[12px] tabular-nums" style={{ color: 'var(--text-dim)' }}>
-                          {user.mistakeIds.length} saved to revise
-                        </div>
-                      </div>
+                        {isHindi ? 'पढ़ाई' : 'Study'}
+                      </button>
+                      {activeSubject && (
+                        <>
+                          <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--text-dim)' }} />
+                          <button
+                            type="button"
+                            onClick={() => setMenuChapterId(null)}
+                            className="cursor-pointer bg-transparent border-0 p-0 font-bold truncate max-w-[160px]"
+                            style={{ color: menuChapter ? 'var(--accent-1)' : 'var(--text-main)' }}
+                          >
+                            {isHindi ? activeSubject.hiName : activeSubject.name}
+                          </button>
+                        </>
+                      )}
+                      {menuChapter && (
+                        <>
+                          <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--text-dim)' }} />
+                          <span
+                            className="font-bold truncate max-w-[180px]"
+                            style={{ color: 'var(--text-main)' }}
+                          >
+                            {menuChapter.num}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setModal('chapterReq')}
+                      className="glass-btn rounded-full px-3.5 min-h-[36px] text-[14.5px] font-bold shrink-0"
+                      style={{ color: 'var(--accent-1)' }}
+                    >
+                      {isHindi ? '+ चैप्टर अनुरोध' : '+ Request'}
                     </button>
                   </div>
 
-                  {/* Track-Filtered Subjects */}
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between px-1">
-                      <h2 className="font-bold text-[16px]">{isHindi ? 'आपके विषय' : 'Your Subjects'}</h2>
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => setShowAllTracks((v) => !v)}
-                          className="glass-btn rounded-full px-3 py-1 text-[11.5px] font-semibold"
-                        >
-                          {showAllTracks ? 'My Track' : 'Show All'}
-                        </button>
-                        <button
-                          onClick={() => goTab(1)}
-                          className="text-[12px] font-semibold cursor-pointer bg-transparent border-0"
-                          style={{ color: 'var(--accent-1)' }}
-                        >
-                          {isHindi ? 'सभी देखें →' : 'See all →'}
-                        </button>
+                  {/* LEVEL 1: Subjects List */}
+                  {!activeSubjectId && (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between px-1">
+                        <h2 className="font-bold text-[20px]">
+                          {isHindi ? 'अपने विषय चुनें' : 'Select Subject'}
+                        </h2>
+                        <span className="text-[14.5px] font-semibold" style={{ color: 'var(--text-dim)' }}>
+                          {trackLabel}
+                        </span>
                       </div>
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      {visibleSubjects.map((s) => {
-                        const cnt = data.chapters.filter(
-                          (c) =>
-                            c.subjectId === s.id &&
-                            c.published !== false &&
-                            (showAllTracks ||
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {visibleSubjects.map((s) => {
+                          const subjChapters = data.chapters.filter(
+                            (c) =>
+                              c.subjectId === s.id &&
                               chapterMatchesTrack(
                                 c,
                                 user.selectedBoard,
                                 user.selectedClass,
                                 user.selectedStream,
                                 user.selectedExam,
-                              )),
-                        ).length;
-                        return (
-                          <button
-                            key={s.id}
-                            onClick={() => {
-                              setActiveSubjectId(s.id);
-                              goTab(1);
-                            }}
-                            className="glass-tile rounded-[22px] p-4 text-left"
-                          >
-                            <div
-                              className="w-10 h-10 rounded-2xl flex items-center justify-center text-white mb-2.5 shadow-sm"
-                              style={{ background: s.grad }}
+                              ),
+                          );
+                          const doneCnt = subjChapters.filter(
+                            (c) => getSyllabusStatus(c.id, user) === 'mastered',
+                          ).length;
+                          const pct =
+                            subjChapters.length > 0 ? Math.round((doneCnt / subjChapters.length) * 100) : 0;
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => {
+                                setActiveSubjectId(s.id);
+                                setMenuChapterId(null);
+                                setSearchQuery('');
+                              }}
+                              className="glass-tile rounded-[22px] p-4 text-left space-y-3"
                             >
-                              <SubjectIcon subjectId={s.id} className="w-5 h-5" />
-                            </div>
-                            <div className="font-bold text-[14px] truncate">
-                              {isHindi ? s.hiName : s.name}
-                            </div>
-                            <div
-                              className="text-[11.5px] truncate tabular-nums"
-                              style={{ color: 'var(--text-dim)' }}
-                            >
-                              {cnt} {cnt === 1 ? 'chapter' : 'chapters'}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Leaderboard */}
-                  <div className="glass rounded-[24px] p-4 sm:p-5 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="font-bold text-[15.5px] flex items-center gap-2">
-                        <Trophy className="w-4 h-4" style={{ color: 'var(--accent-3)' }} />
-                        {isHindi ? 'लीडरबोर्ड' : 'Leaderboard'}
-                      </h2>
-                      <div className="flex gap-1">
-                        {(['all', 'track'] as const).map((sc) => (
-                          <button
-                            key={sc}
-                            onClick={() => setLbScope(sc)}
-                            className="glass-btn rounded-full px-3 py-1 text-[11px] font-bold"
-                            style={
-                              lbScope === sc
-                                ? { background: 'var(--pill-active)', borderColor: 'var(--accent-1)' }
-                                : undefined
-                            }
-                          >
-                            {sc === 'all' ? 'All India' : 'My Track'}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    {leaderboard.slice(0, 8).map((u, idx) => (
-                      <div
-                        key={`${u.nickname}-${idx}`}
-                        className="rounded-2xl px-3.5 py-2 flex items-center justify-between gap-3"
-                        style={{
-                          background: u.isMe ? 'var(--pill-active)' : 'var(--glass-soft)',
-                          border: `1px solid ${u.isMe ? 'var(--pill-active-border)' : 'var(--glass-border)'}`,
-                        }}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="font-mono font-extrabold text-[13px] w-6 text-center">
-                            {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
-                          </span>
-                          <span className="text-lg shrink-0">{u.avatar || '🎓'}</span>
-                          <div className="min-w-0">
-                            <div className="text-[13px] font-bold truncate">{u.nickname}</div>
-                            <div className="text-[11px] truncate" style={{ color: 'var(--text-dim)' }}>
-                              {u.cls}
-                            </div>
-                          </div>
-                        </div>
-                        <span
-                          className="font-mono font-bold text-[12.5px] shrink-0"
-                          style={{ color: 'var(--accent-2)' }}
-                        >
-                          {u.xp} XP
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
-
-              {/* ================= STUDY HUB ================= */}
-              {activeTab === 'study' && (
-                <>
-                  <div className="glass rounded-[24px] p-3.5 space-y-2.5">
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                      <div className="relative flex-1 min-w-0">
-                        <Search
-                          className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2"
-                          style={{ color: 'var(--text-dim)' }}
-                        />
-                        <input
-                          value={searchQuery}
-                          onChange={(e) => {
-                            setSearchQuery(e.target.value);
-                            setChapterLimit(PAGE_SIZE);
-                          }}
-                          placeholder={
-                            isHindi ? 'चैप्टर या नोट्स खोजें...' : 'Search chapters, notes, formulas...'
-                          }
-                          className="glass-input w-full rounded-full pl-10 pr-4 min-h-[42px] text-[13px]"
-                        />
-                      </div>
-                      <div className="flex flex-wrap gap-1.5 shrink-0">
-                        <button
-                          onClick={() => setShowAllTracks((v) => !v)}
-                          className="glass-btn rounded-full px-3 min-h-[40px] text-[11.5px] font-semibold"
-                          style={
-                            showAllTracks
-                              ? { background: 'var(--pill-active)', borderColor: 'var(--accent-1)' }
-                              : undefined
-                          }
-                        >
-                          {showAllTracks ? 'All Tracks' : 'My Track'}
-                        </button>
-                        <button
-                          onClick={() => setSavedOnly((v) => !v)}
-                          className="glass-btn rounded-full px-3 min-h-[40px] text-[11.5px] font-semibold flex items-center gap-1"
-                          style={
-                            savedOnly
-                              ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
-                              : undefined
-                          }
-                        >
-                          <Bookmark className="w-3.5 h-3.5" />
-                          Saved
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Tag Filter Chips */}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {(['All', ...CONTENT_TAGS] as const).map((tg) => (
-                        <button
-                          key={tg}
-                          onClick={() => setTagFilter(tg)}
-                          className="glass-btn rounded-full px-3 py-1 text-[11px] font-bold"
-                          style={
-                            tagFilter === tg
-                              ? { background: 'var(--pill-active)', borderColor: 'var(--accent-1)' }
-                              : undefined
-                          }
-                        >
-                          {tg}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Subject Cards */}
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    {visibleSubjects.map((s) => {
-                      const active = activeSubjectId === s.id;
-                      return (
-                        <button
-                          key={s.id}
-                          onClick={() => {
-                            setActiveSubjectId(active ? null : s.id);
-                            setChapterLimit(PAGE_SIZE);
-                          }}
-                          className="glass-tile rounded-[22px] p-3.5 text-left flex items-center gap-3"
-                          style={active ? { borderColor: 'var(--pill-active-border)' } : undefined}
-                        >
-                          <div
-                            className="w-10 h-10 rounded-xl flex items-center justify-center text-lg text-white shrink-0"
-                            style={{ background: s.grad }}
-                          >
-                            <SubjectIcon subjectId={s.id} className="w-5 h-5" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="font-bold text-[14px] truncate">
-                              {isHindi ? s.hiName : s.name}
-                            </div>
-                            <div className="text-[11px] truncate" style={{ color: 'var(--text-dim)' }}>
-                              {(() => {
-                                const cnt = data.chapters.filter(
-                                  (c) =>
-                                    c.subjectId === s.id &&
-                                    c.published !== false &&
-                                    (showAllTracks ||
-                                      chapterMatchesTrack(
-                                        c,
-                                        user.selectedBoard,
-                                        user.selectedClass,
-                                        user.selectedStream,
-                                        user.selectedExam,
-                                      )),
-                                ).length;
-                                return `${cnt} ${cnt === 1 ? 'chapter' : 'chapters'}`;
-                              })()}
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Chapters Grid + Syllabus Tracker + Empty State + Pagination */}
-                  <div className="glass rounded-[24px] p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="font-bold text-[15px]">
-                        {activeSubject
-                          ? `${activeSubject.icon} ${isHindi ? activeSubject.hiName : activeSubject.name}`
-                          : isHindi
-                            ? 'चैप्टर एवं स्टडी मटीरियल'
-                            : 'Chapters & Study Material'}{' '}
-                        ({filteredChapters.length})
-                      </h2>
-                      <div className="flex gap-1.5">
-                        {activeSubjectId && (
-                          <button
-                            onClick={() => setActiveSubjectId(null)}
-                            className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-semibold"
-                          >
-                            Clear subject
-                          </button>
-                        )}
-                        <button
-                          onClick={() => setModal('chapterReq')}
-                          className="glass-btn rounded-full px-3 py-1 text-[11px] font-bold"
-                          style={{ color: 'var(--accent-1)' }}
-                        >
-                          + Request Chapter
-                        </button>
-                      </div>
-                    </div>
-
-                    {filteredChapters.length === 0 ? (
-                      <div className="py-8 text-center space-y-3">
-                        <div className="text-3xl">📭</div>
-                        <div className="font-bold text-[15px]">No chapters found for this filter yet!</div>
-                        <p className="text-[12.5px] max-w-sm mx-auto" style={{ color: 'var(--text-sub)' }}>
-                          We add new UP Board, CBSE, PCM, PCB, Commerce &amp; Arts chapters regularly.
-                        </p>
-                        <div className="flex flex-wrap justify-center gap-2">
-                          <button
-                            onClick={() => {
-                              setShowAllTracks(true);
-                              setTagFilter('All');
-                              setActiveSubjectId(null);
-                              setSavedOnly(false);
-                              setSearchQuery('');
-                            }}
-                            className="glass-btn rounded-full px-4 py-2 text-[12px] font-bold"
-                          >
-                            Show All Chapters
-                          </button>
-                          <button
-                            onClick={() => setModal('chapterReq')}
-                            className="primary-btn rounded-full px-4 py-2 text-[12px] font-bold"
-                          >
-                            Request This Chapter
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                          {filteredChapters.slice(0, chapterLimit).map((ch) => {
-                            const subj = data.subjects.find((s) => s.id === ch.subjectId);
-                            const status = getSyllabusStatus(ch.id, user);
-                            const statusLabel =
-                              status === 'mastered'
-                                ? 'Mastered ✓'
-                                : status === 'reading'
-                                  ? 'Reading'
-                                  : 'Not Started';
-                            const statusColor =
-                              status === 'mastered'
-                                ? 'var(--accent-2)'
-                                : status === 'reading'
-                                  ? 'var(--accent-1)'
-                                  : 'var(--text-dim)';
-                            return (
-                              <button
-                                key={ch.id}
-                                onClick={() => openChapter(ch.id)}
-                                className="glass-tile rounded-[20px] p-3.5 text-left flex items-center justify-between gap-3"
-                              >
-                                <div className="flex items-center gap-3 min-w-0">
+                              <div className="flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-3.5 min-w-0">
                                   <div
-                                    className="w-10 h-10 rounded-xl flex items-center justify-center text-lg text-white shrink-0"
-                                    style={{ background: subj?.grad || 'var(--accent-grad)' }}
+                                    className="w-12 h-12 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-sm"
+                                    style={{ background: s.grad }}
                                   >
-                                    <SubjectIcon subjectId={ch.subjectId} className="w-5 h-5" />
+                                    <SubjectIcon subjectId={s.id} className="w-6 h-6" />
                                   </div>
                                   <div className="min-w-0">
-                                    <div className="font-bold text-[13.5px] truncate">
-                                      {isHindi ? ch.hiTitle : ch.title}
+                                    <div className="font-bold text-[17px] truncate">
+                                      {isHindi ? s.hiName : s.name}
                                     </div>
                                     <div
-                                      className="text-[11px] flex flex-wrap items-center gap-1"
-                                      style={{ color: 'var(--text-dim)' }}
+                                      className="text-[13.5px] tabular-nums"
+                                      style={{ color: 'var(--text-sub)' }}
                                     >
-                                      <span>
-                                        {ch.board} · {ch.classLevel} · {ch.num}
-                                      </span>
-                                      {ch.tag && ch.tag !== 'Standard' && (
-                                        <span style={{ color: 'var(--accent-3)', fontWeight: 700 }}>
-                                          · {ch.tag}
-                                        </span>
-                                      )}
-                                      <span style={{ color: statusColor, fontWeight: 700 }}>
-                                        · {statusLabel}
-                                      </span>
+                                      {doneCnt} / {subjChapters.length}{' '}
+                                      {isHindi ? 'चैप्टर पूर्ण' : 'chapters done'}
                                     </div>
                                   </div>
                                 </div>
                                 <ChevronRight
-                                  className="w-4 h-4 shrink-0"
+                                  className="w-5 h-5 shrink-0"
+                                  style={{ color: 'var(--text-dim)' }}
+                                />
+                              </div>
+                              <div className="h-2 rounded-full overflow-hidden bg-slate-400/20">
+                                <div className="xp-fill h-full rounded-full" style={{ width: `${pct}%` }} />
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* LEVEL 2: ALL Chapters Vertically (No Pagination Cutoff!) */}
+                  {activeSubjectId && !menuChapter && (
+                    <div className="space-y-3">
+                      <div className="glass rounded-[22px] p-3.5 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setActiveSubjectId(null)}
+                            className="glass-btn rounded-full px-3.5 min-h-[38px] text-[13.5px] font-bold flex items-center gap-1"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                            {isHindi ? 'विषय' : 'Subjects'}
+                          </button>
+                          <div className="font-bold text-[16px] truncate">
+                            {activeSubject ? (isHindi ? activeSubject.hiName : activeSubject.name) : ''}{' '}
+                            <span className="text-[13.5px] tabular-nums" style={{ color: 'var(--text-dim)' }}>
+                              ({filteredChapters.length})
+                            </span>
+                          </div>
+                        </div>
+                        <div className="relative">
+                          <Search
+                            className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2"
+                            style={{ color: 'var(--text-dim)' }}
+                          />
+                          <input
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder={isHindi ? 'चैप्टर खोजें...' : 'Search chapters...'}
+                            className="glass-input w-full rounded-full pl-10 pr-4 min-h-[44px] text-[15px]"
+                          />
+                        </div>
+                      </div>
+
+                      {filteredChapters.length === 0 ? (
+                        <div className="glass rounded-[24px] p-8 text-center space-y-3">
+                          <div className="text-4xl">📭</div>
+                          <div className="font-bold text-[18px]">
+                            {isHindi ? 'इस ट्रैक में अभी कोई चैप्टर नहीं है' : 'No chapters for this track yet'}
+                          </div>
+                          <p className="text-[14.5px] max-w-md mx-auto" style={{ color: 'var(--text-sub)' }}>
+                            {isHindi
+                              ? 'हम बोर्ड और JEE/NEET को अलग रखते हैं ताकि सही सिलेबस दिखे। जल्द ही नए चैप्टर जोड़े जाएंगे!'
+                              : 'Board and JEE/NEET content are kept strictly separate. New chapters are added regularly!'}
+                          </p>
+                          <div className="flex flex-wrap justify-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setModal('chapterReq')}
+                              className="primary-btn rounded-full px-5 min-h-[44px] text-[14px] font-bold"
+                            >
+                              {isHindi ? 'यह चैप्टर माँगें' : 'Request This Chapter'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {filteredChapters.map((ch) => {
+                            const status = getSyllabusStatus(ch.id, user);
+                            const chMcqCount = data.mcqs.filter(
+                              (m) => m.published !== false && m.chapterId === ch.id,
+                            ).length;
+                            const best = user.chapterQuizBest?.[ch.id];
+                            return (
+                              <button
+                                key={ch.id}
+                                type="button"
+                                onClick={() => openChapterMenu(ch.id)}
+                                className="w-full glass-tile rounded-[22px] p-4 text-left flex items-center justify-between gap-3"
+                              >
+                                <div className="flex items-center gap-3.5 min-w-0">
+                                  <div
+                                    className="w-11 h-11 rounded-2xl flex items-center justify-center font-bold text-[14px] text-white shrink-0"
+                                    style={{
+                                      background:
+                                        status === 'mastered'
+                                          ? 'linear-gradient(135deg,#059669,#10b981)'
+                                          : activeSubject?.grad || 'var(--accent-grad)',
+                                    }}
+                                  >
+                                    {status === 'mastered' ? (
+                                      <CheckCircle2 className="w-5 h-5" />
+                                    ) : (
+                                      ch.num.replace(/[^0-9]/g, '') || '•'
+                                    )}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="font-bold text-[16px] leading-snug">
+                                      {isHindi ? ch.hiTitle : ch.title}
+                                    </div>
+                                    <div
+                                      className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[14.5px] mt-0.5"
+                                      style={{ color: 'var(--text-dim)' }}
+                                    >
+                                      <span>{ch.num}</span>
+                                      <span>· {ch.duration}</span>
+                                      {chMcqCount > 0 && (
+                                        <span className="tabular-nums">· {chMcqCount} MCQ</span>
+                                      )}
+                                      {best && (
+                                        <span
+                                          className="font-bold tabular-nums"
+                                          style={{ color: 'var(--accent-2)' }}
+                                        >
+                                          · {isHindi ? 'बेस्ट' : 'Best'} {best.score}/{best.total}
+                                        </span>
+                                      )}
+                                      {status === 'mastered' && (
+                                        <span className="font-bold" style={{ color: 'var(--accent-2)' }}>
+                                          · ✓ {isHindi ? 'पूर्ण' : 'Done'}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                                <ChevronRight
+                                  className="w-5 h-5 shrink-0"
                                   style={{ color: 'var(--text-dim)' }}
                                 />
                               </button>
                             );
                           })}
                         </div>
-                        {filteredChapters.length > chapterLimit && (
-                          <div className="text-center pt-2">
-                            <button
-                              onClick={() => setChapterLimit((l) => l + PAGE_SIZE)}
-                              className="glass-btn rounded-full px-5 py-2 text-[12.5px] font-bold"
-                            >
-                              Load More ({filteredChapters.length - chapterLimit} left)
-                            </button>
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </>
-              )}
-
-              {/* ================= QUIZ + MOCK TEST + MISTAKE BOOK ================= */}
-              {activeTab === 'quiz' && (
-                <div className="max-w-3xl mx-auto space-y-4">
-                  <div className="glass rounded-[24px] p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h2 className="font-bold text-[17px]">
-                          {mistakeMode
-                            ? '📕 Mistake Book Revision'
-                            : mockMinutes > 0
-                              ? `⏱ Mini Mock Test (${mockMinutes}m)`
-                              : isHindi
-                                ? 'MCQ प्रैक्टिस क्विज़'
-                                : 'Practice MCQ Quiz'}
-                        </h2>
-                        <div className="text-[12px]" style={{ color: 'var(--text-sub)' }}>
-                          +15 XP per new correct answer
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {mockMinutes > 0 && !quizDone && (
-                          <span
-                            className="px-3 py-1.5 rounded-full font-mono text-[12px] font-extrabold"
-                            style={{ background: 'rgba(239,68,68,0.14)', color: '#dc2626' }}
-                          >
-                            {String(Math.floor(mockSecLeft / 60)).padStart(2, '0')}:
-                            {String(mockSecLeft % 60).padStart(2, '0')}
-                          </span>
-                        )}
-                        <button
-                          onClick={() => resetQuiz(!mistakeMode, 0)}
-                          className="glass-btn rounded-full px-3 min-h-[38px] text-[11.5px] font-bold"
-                          style={
-                            mistakeMode
-                              ? {
-                                  background: 'rgba(251,113,133,0.18)',
-                                  borderColor: 'rgba(251,113,133,0.45)',
-                                }
-                              : undefined
-                          }
-                        >
-                          📕 Mistakes ({user.mistakeIds.length})
-                        </button>
-                        <button
-                          onClick={() => {
-                            setUser((u) => ({ ...u, negMark: !u.negMark }));
-                            resetQuiz(mistakeMode, mockMinutes);
-                          }}
-                          className="glass-btn rounded-full px-3 min-h-[38px] text-[11.5px] font-bold"
-                        >
-                          +4/-1: {user.negMark ? 'ON' : 'OFF'}
-                        </button>
-                        <button
-                          onClick={() => resetQuiz(mistakeMode, 0)}
-                          className="glass-btn rounded-full w-9 h-9 flex items-center justify-center"
-                          aria-label="Restart quiz"
-                        >
-                          <RotateCcw className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Mock Test Timer Quick Launch & Mistake Subject Filter */}
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                      <span
-                        className="text-[11px] font-bold mr-1 flex items-center gap-1"
-                        style={{ color: 'var(--text-dim)' }}
-                      >
-                        <Timer className="w-3.5 h-3.5" /> Timed Mock:
-                      </span>
-                      {[5, 10, 15].map((m) => (
-                        <button
-                          key={m}
-                          onClick={() => resetQuiz(false, m)}
-                          className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold"
-                          style={
-                            mockMinutes === m
-                              ? { background: 'var(--pill-active)', borderColor: 'var(--accent-1)' }
-                              : undefined
-                          }
-                        >
-                          {m} min
-                        </button>
-                      ))}
-                      {mistakeMode && (
-                        <select
-                          value={mistakeSubject}
-                          onChange={(e) => {
-                            setMistakeSubject(e.target.value);
-                            setQuizIdx(0);
-                          }}
-                          className="glass-input rounded-full px-3 py-1 text-[11px] ml-auto"
-                        >
-                          <option value="all">All Subjects</option>
-                          {data.subjects.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name}
-                            </option>
-                          ))}
-                        </select>
                       )}
                     </div>
-                  </div>
+                  )}
 
-                  <div className={`glass rounded-[26px] p-5 space-y-4 ${quizShake ? 'quiz-shake' : ''}`}>
-                    {quizPool.length === 0 ? (
-                      <div className="text-center py-8 space-y-3">
-                        <div className="text-3xl">🎉</div>
-                        <div className="font-bold text-[16px]">
-                          {mistakeMode ? 'Your Mistake Book is Empty!' : 'No MCQs available for this filter.'}
-                        </div>
-                        <div className="flex justify-center gap-2">
+                  {/* LEVEL 3: Chapter Menu Cards (Nothing auto-opened!) */}
+                  {menuChapter && (
+                    <div className="space-y-3">
+                      <div className="glass rounded-[24px] p-4 sm:p-5 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
                           <button
-                            onClick={() => {
-                              setShowAllTracks(true);
-                              setTagFilter('All');
-                              resetQuiz(false, 0);
-                            }}
-                            className="primary-btn rounded-full px-5 py-2 text-[12.5px] font-bold"
+                            type="button"
+                            onClick={() => setMenuChapterId(null)}
+                            className="glass-btn rounded-full px-3.5 min-h-[40px] text-[14px] font-bold flex items-center gap-1"
                           >
-                            Practice All MCQs
+                            <ChevronLeft className="w-4 h-4" />
+                            {isHindi ? 'चैप्टर सूची' : 'Chapters'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const has = user.bookmarks.includes(menuChapter.id);
+                              setUser((u) => ({
+                                ...u,
+                                bookmarks: has
+                                  ? u.bookmarks.filter((id) => id !== menuChapter.id)
+                                  : [...u.bookmarks, menuChapter.id],
+                              }));
+                              toast(
+                                has
+                                  ? isHindi
+                                    ? 'बुकमार्क हटाया गया'
+                                    : 'Bookmark removed'
+                                  : isHindi
+                                    ? 'बुकमार्क सेव हुआ!'
+                                    : 'Bookmarked!',
+                              );
+                            }}
+                            className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-bold flex items-center gap-1.5"
+                            style={
+                              user.bookmarks.includes(menuChapter.id)
+                                ? {
+                                    background: 'var(--pill-active)',
+                                    borderColor: 'var(--pill-active-border)',
+                                    color: 'var(--accent-1)',
+                                  }
+                                : undefined
+                            }
+                          >
+                            <Bookmark className="w-4 h-4" />
+                            {user.bookmarks.includes(menuChapter.id)
+                              ? isHindi
+                                ? 'सेव्ड'
+                                : 'Saved'
+                              : isHindi
+                                ? 'सेव करें'
+                                : 'Bookmark'}
                           </button>
                         </div>
-                      </div>
-                    ) : quizDone ? (
-                      <div className="space-y-4 py-3">
-                        <div className="text-center space-y-2.5">
-                          <div className="text-4xl">{quizScore / quizPool.length >= 0.8 ? '🏆' : '🎯'}</div>
-                          <div className="text-2xl font-extrabold tabular-nums">
-                            Score: {quizScore} / {quizPool.length} (
-                            {Math.round((quizScore / quizPool.length) * 100)}%)
+                        <div>
+                          <div className="text-[14px] font-bold" style={{ color: 'var(--accent-1)' }}>
+                            {menuChapter.num} · {menuChapter.classLevel} · {menuChapter.examFocus}
                           </div>
-                          {user.negMark && (
-                            <div className="text-[13px]" style={{ color: 'var(--text-sub)' }}>
-                              Exam Score: {quizScore * 4 - (quizPool.length - quizScore)} /{' '}
-                              {quizPool.length * 4}
-                            </div>
-                          )}
-                          <div className="flex flex-wrap justify-center gap-2 pt-1">
+                          <h2 className="font-bold text-[21px] leading-snug mt-0.5">
+                            {isHindi ? menuChapter.hiTitle : menuChapter.title}
+                          </h2>
+                        </div>
+                      </div>
+
+                      {(() => {
+                        const chMcqCount = data.mcqs.filter(
+                          (m) => m.published !== false && m.chapterId === menuChapter.id,
+                        ).length;
+                        const best = user.chapterQuizBest?.[menuChapter.id];
+                        const menuItems: {
+                          tab: ChapterTab;
+                          title: string;
+                          subtitle: string;
+                          Icon: typeof Video;
+                          bg: string;
+                          done: boolean;
+                        }[] = [
+                          {
+                            tab: 'video',
+                            title: isHindi ? 'वीडियो लेक्चर' : 'Video Lecture',
+                            subtitle: menuChapter.videoUrl
+                              ? isHindi
+                                ? 'YouTube क्लास देखें'
+                                : 'Watch video explanation'
+                              : isHindi
+                                ? 'जल्द जोड़ा जाएगा'
+                                : 'Coming soon',
+                            Icon: Video,
+                            bg: 'linear-gradient(135deg,#ef4444,#f97316)',
+                            done: user.completedVideos.includes(menuChapter.id),
+                          },
+                          {
+                            tab: 'notes',
+                            title: isHindi ? 'नोट्स PDF और सारांश' : 'Notes PDF & Summary',
+                            subtitle: menuChapter.pdfUrl
+                              ? isHindi
+                                ? 'नोट्स खोलें या ऑफ़लाइन सेव करें'
+                                : 'Open full-screen notes & summary'
+                              : isHindi
+                                ? 'सारांश और मुख्य बिंदु पढ़ें'
+                                : 'Read chapter summary & notes',
+                            Icon: FileText,
+                            bg: 'linear-gradient(135deg,#0ea5e9,#2563eb)',
+                            done: user.completedNotes.includes(menuChapter.id),
+                          },
+                          {
+                            tab: 'formula',
+                            title: isHindi ? 'फ़ॉर्मूला शीट' : 'Formula Sheet',
+                            subtitle: `${menuChapter.formulas.length} ${isHindi ? 'सूत्र' : 'formulas'}${menuChapter.formulaPdfUrl ? ' · PDF' : ''}`,
+                            Icon: Sparkles,
+                            bg: 'linear-gradient(135deg,#f59e0b,#ea580c)',
+                            done: false,
+                          },
+                          {
+                            tab: 'audio',
+                            title: isHindi ? 'ऑडियो रिवीज़न' : 'Audio Revision',
+                            subtitle: menuChapter.audioLength || (isHindi ? 'त्वरित रिवीज़न' : 'Quick listen'),
+                            Icon: Headphones,
+                            bg: 'linear-gradient(135deg,#8b5cf6,#6366f1)',
+                            done: user.completedAudios.includes(menuChapter.id),
+                          },
+                          {
+                            tab: 'mcq',
+                            title: isHindi ? 'अभ्यास MCQs' : 'Practice MCQs',
+                            subtitle:
+                              chMcqCount > 0
+                                ? `${chMcqCount} ${isHindi ? 'प्रश्न' : 'questions'}${best ? ` · ${isHindi ? 'बेस्ट' : 'Best'} ${best.score}/${best.total}` : ''}`
+                                : isHindi
+                                  ? 'जल्द जोड़े जाएंगे'
+                                  : 'Coming soon',
+                            Icon: CheckCircle2,
+                            bg: 'linear-gradient(135deg,#059669,#10b981)',
+                            done: Boolean(best && best.score === best.total && best.total > 0),
+                          },
+                        ];
+                        return (
+                          <div className="space-y-2.5">
+                            {menuItems.map((it) => (
+                              <button
+                                key={it.tab}
+                                type="button"
+                                onClick={() => openChapter(menuChapter.id, it.tab)}
+                                className="w-full glass-tile rounded-[22px] p-4 flex items-center justify-between gap-3 text-left"
+                              >
+                                <div className="flex items-center gap-3.5 min-w-0">
+                                  <div
+                                    className="w-12 h-12 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-sm"
+                                    style={{ background: it.bg }}
+                                  >
+                                    <it.Icon className="w-6 h-6" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="font-bold text-[16.5px] flex items-center gap-2">
+                                      <span className="truncate">{it.title}</span>
+                                      {it.done && (
+                                        <span
+                                          className="text-[13.5px] font-bold px-2 py-0.5 rounded-full shrink-0"
+                                          style={{
+                                            background: 'rgba(16,185,129,0.18)',
+                                            color: 'var(--accent-2)',
+                                          }}
+                                        >
+                                          ✓
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div
+                                      className="text-[13.5px] truncate"
+                                      style={{ color: 'var(--text-sub)' }}
+                                    >
+                                      {it.subtitle}
+                                    </div>
+                                  </div>
+                                </div>
+                                <ChevronRight
+                                  className="w-5 h-5 shrink-0"
+                                  style={{ color: 'var(--text-dim)' }}
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* ================= SAVED (Unified Bookmarks + Offline + Mistakes) ================= */}
+              {activeTab === 'saved' && (
+                <div className="max-w-4xl mx-auto space-y-4">
+                  <div className="glass rounded-[24px] p-4 sm:p-5 space-y-3">
+                    <div>
+                      <h2 className="font-bold text-[21px]">
+                        {isHindi ? 'सेव्ड और गलतियाँ' : 'Saved & Downloads'}
+                      </h2>
+                      <p className="text-[14px]" style={{ color: 'var(--text-sub)' }}>
+                        {isHindi
+                          ? 'बुकमार्क, ऑफ़लाइन चैप्टर और गलत MCQs एक ही जगह।'
+                          : 'Bookmarks, offline chapters, and mistake revision in one place.'}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {(
+                        [
+                          { id: 'all', label: isHindi ? 'सभी' : 'All' },
+                          {
+                            id: 'bookmarks',
+                            label: `${isHindi ? 'बुकमार्क' : 'Bookmarks'} (${user.bookmarks.length})`,
+                          },
+                          {
+                            id: 'offline',
+                            label: `${isHindi ? 'ऑफ़लाइन' : 'Offline'} (${user.offlineSaved.length})`,
+                          },
+                          {
+                            id: 'mistakes',
+                            label: `${isHindi ? 'गलतियाँ' : 'Mistakes'} (${user.mistakeIds.length})`,
+                          },
+                        ] as const
+                      ).map((pill) => (
+                        <button
+                          key={pill.id}
+                          type="button"
+                          onClick={() => {
+                            setSavedFilter(pill.id);
+                            if (pill.id === 'mistakes') resetQuiz(true, 0);
+                          }}
+                          className="glass-btn rounded-full px-4 min-h-[40px] text-[14px] font-bold"
+                          style={
+                            savedFilter === pill.id
+                              ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
+                              : undefined
+                          }
+                        >
+                          {pill.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Bookmarks Section */}
+                  {(savedFilter === 'all' || savedFilter === 'bookmarks') && (
+                    <div className="glass rounded-[24px] p-4 sm:p-5 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h3 className="font-bold text-[18px] flex items-center gap-2">
+                          <Bookmark className="w-5 h-5" style={{ color: 'var(--accent-1)' }} />
+                          {isHindi ? 'बुकमार्क चैप्टर' : 'Bookmarked Chapters'}
+                        </h3>
+                        <span
+                          className="text-[14px] font-bold px-2.5 py-0.5 rounded-full tabular-nums"
+                          style={{ background: 'var(--pill-active)', color: 'var(--accent-1)' }}
+                        >
+                          {user.bookmarks.length}
+                        </span>
+                      </div>
+                      {user.bookmarks.length === 0 ? (
+                        <div className="text-[14.5px] py-3" style={{ color: 'var(--text-dim)' }}>
+                          {isHindi
+                            ? 'किसी भी चैप्टर में Bookmark दबाएँ — वह यहाँ दिखेगा।'
+                            : 'Tap Bookmark inside any chapter to save it here.'}
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {user.bookmarks
+                            .map((id) => data.chapters.find((c) => c.id === id))
+                            .filter((ch): ch is Chapter => Boolean(ch))
+                            .map((ch) => (
+                              <div
+                                key={ch.id}
+                                className="rounded-2xl px-4 py-3 flex items-center justify-between gap-3"
+                                style={{
+                                  background: 'var(--glass-soft)',
+                                  border: '1px solid var(--glass-border)',
+                                }}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => openChapterMenu(ch.id)}
+                                  className="min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer"
+                                >
+                                  <div className="font-bold text-[15.5px] truncate">
+                                    {isHindi ? ch.hiTitle : ch.title}
+                                  </div>
+                                  <div className="text-[14.5px]" style={{ color: 'var(--text-dim)' }}>
+                                    {ch.num} · {ch.classLevel} · {ch.examFocus}
+                                  </div>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setUser((u) => ({
+                                      ...u,
+                                      bookmarks: u.bookmarks.filter((x) => x !== ch.id),
+                                    }));
+                                    toast(isHindi ? 'बुकमार्क हटाया गया' : 'Bookmark removed');
+                                  }}
+                                  className="glass-btn rounded-full w-10 h-10 flex items-center justify-center shrink-0"
+                                  style={{ color: 'var(--accent-danger)' }}
+                                  aria-label="Remove bookmark"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Offline Saved Section */}
+                  {(savedFilter === 'all' || savedFilter === 'offline') && (
+                    <div className="glass rounded-[24px] p-4 sm:p-5 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h3 className="font-bold text-[18px] flex items-center gap-2">
+                          <Download className="w-5 h-5" style={{ color: 'var(--accent-2)' }} />
+                          {isHindi ? 'ऑफ़लाइन सेव्ड चैप्टर' : 'Offline Saved'}
+                        </h3>
+                        <span
+                          className="text-[14px] font-bold px-2.5 py-0.5 rounded-full tabular-nums"
+                          style={{ background: 'rgba(16,185,129,0.16)', color: 'var(--accent-2)' }}
+                        >
+                          {user.offlineSaved.length}
+                        </span>
+                      </div>
+                      {user.offlineSaved.length === 0 ? (
+                        <div className="text-[14.5px] py-3" style={{ color: 'var(--text-dim)' }}>
+                          {isHindi
+                            ? 'चैप्टर के अंदर Save दबाएँ ताकि बिना इंटरनेट पढ़ सकें।'
+                            : 'Tap Save inside any chapter to keep notes ready offline.'}
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {user.offlineSaved
+                            .map((id) => data.chapters.find((c) => c.id === id))
+                            .filter((ch): ch is Chapter => Boolean(ch))
+                            .map((ch) => (
+                              <div
+                                key={ch.id}
+                                className="rounded-2xl px-4 py-3 flex items-center justify-between gap-3"
+                                style={{
+                                  background: 'var(--glass-soft)',
+                                  border: '1px solid var(--glass-border)',
+                                }}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => openChapterMenu(ch.id)}
+                                  className="min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer"
+                                >
+                                  <div className="font-bold text-[15.5px] truncate">
+                                    📄 {isHindi ? ch.hiTitle : ch.title}
+                                  </div>
+                                  <div className="text-[14.5px]" style={{ color: 'var(--accent-2)' }}>
+                                    {isHindi ? 'ऑफ़लाइन उपलब्ध' : 'Saved offline'} · {ch.num}
+                                  </div>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setUser((u) => ({
+                                      ...u,
+                                      offlineSaved: u.offlineSaved.filter((x) => x !== ch.id),
+                                    }));
+                                    toast(isHindi ? 'ऑफ़लाइन कॉपी हटाई गई' : 'Removed offline copy');
+                                  }}
+                                  className="glass-btn rounded-full w-10 h-10 flex items-center justify-center shrink-0"
+                                  style={{ color: 'var(--accent-danger)' }}
+                                  aria-label="Delete offline copy"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Mistakes Book Revision Section */}
+                  {(savedFilter === 'all' || savedFilter === 'mistakes') && (
+                    <div
+                      className={`glass rounded-[24px] p-4 sm:p-5 space-y-3 ${quizShake ? 'quiz-shake' : ''}`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-bold text-[18px] flex items-center gap-2">
+                          <BookMarked className="w-5 h-5" style={{ color: 'var(--accent-danger)' }} />
+                          {isHindi ? 'गलतियों की बुक (Mistakes)' : 'Mistake Book'}
+                        </h3>
+                        <span
+                          className="text-[14px] font-bold px-2.5 py-0.5 rounded-full tabular-nums"
+                          style={{ background: 'rgba(225,29,72,0.14)', color: 'var(--accent-danger)' }}
+                        >
+                          {user.mistakeIds.length}
+                        </span>
+                      </div>
+
+                      {user.mistakeIds.length === 0 ? (
+                        <div className="text-[14.5px] py-3" style={{ color: 'var(--text-dim)' }}>
+                          {isHindi
+                            ? 'बहुत बढ़िया! अभी कोई गलत प्रश्न सेव नहीं है। सही उत्तर देने पर गलती अपने-आप हट जाती है।'
+                            : 'Awesome! No saved mistakes right now. Answering a mistake correctly clears it automatically.'}
+                        </div>
+                      ) : savedFilter !== 'mistakes' ? (
+                        <div className="space-y-3">
+                          <div className="text-[14.5px]" style={{ color: 'var(--text-sub)' }}>
+                            {isHindi
+                              ? `${user.mistakeIds.length} प्रश्न दोबारा अभ्यास के लिए सेव हैं।`
+                              : `${user.mistakeIds.length} questions saved to retry and clear.`}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSavedFilter('mistakes');
+                              resetQuiz(true, 0);
+                            }}
+                            className="primary-btn rounded-full px-5 min-h-[44px] text-[14.5px] font-bold"
+                          >
+                            {isHindi ? 'गलतियों का अभ्यास शुरू करें →' : 'Revise Mistakes →'}
+                          </button>
+                        </div>
+                      ) : quizPool.length === 0 ? (
+                        <div className="text-center py-6 space-y-2">
+                          <div className="text-4xl">🎉</div>
+                          <div className="font-bold text-[18px]">
+                            {isHindi ? 'इस विषय में कोई गलती नहीं!' : 'No mistakes in this subject!'}
+                          </div>
+                        </div>
+                      ) : quizDone ? (
+                        <div className="text-center py-6 space-y-3">
+                          <div className="text-4xl">
+                            {quizScore / Math.max(1, quizPool.length) >= 0.8 ? '🏆' : '🎯'}
+                          </div>
+                          <div className="font-bold text-[21px] tabular-nums">
+                            {isHindi ? 'स्कोर' : 'Score'}: {quizScore} / {quizPool.length}
+                          </div>
+                          <div className="flex flex-wrap justify-center gap-2">
                             <button
+                              type="button"
                               onClick={openShareScore}
-                              className="glass-btn rounded-full px-5 py-2.5 text-[13px] font-bold flex items-center gap-1.5"
+                              className="glass-btn rounded-full px-5 min-h-[44px] text-[14px] font-bold flex items-center gap-1.5"
                             >
                               <Share2 className="w-4 h-4" />
-                              Share Score
+                              {isHindi ? 'शेयर करें' : 'Share Score'}
                             </button>
                             <button
-                              onClick={() => resetQuiz(mistakeMode, mockMinutes)}
-                              className="primary-btn rounded-full px-6 py-2.5 text-[13px] font-bold"
+                              type="button"
+                              onClick={() => resetQuiz(true, 0)}
+                              className="primary-btn rounded-full px-5 min-h-[44px] text-[14px] font-bold"
                             >
-                              Practice Again
+                              {isHindi ? 'दोबारा अभ्यास' : 'Practice Again'}
                             </button>
                           </div>
                         </div>
-
-                        {quizHistory.length > 0 && (
-                          <div
-                            className="border-t pt-3.5 space-y-2"
-                            style={{ borderColor: 'var(--glass-border)' }}
-                          >
-                            <div className="font-bold text-[13.5px]">
-                              {isHindi ? 'टेस्ट रिव्यू शीट' : 'Full Test Review'} ({quizHistory.length})
-                            </div>
-                            <div className="space-y-2 max-h-72 scroll-pane pr-1">
-                              {quizHistory.map((row, idx) => (
-                                <div
-                                  key={`${row.mcq.id}-${idx}`}
-                                  className="rounded-2xl p-3 text-left space-y-1 text-[12px]"
-                                  style={{
-                                    background: row.isCorrect
-                                      ? 'rgba(16,185,129,0.1)'
-                                      : 'rgba(244,63,94,0.1)',
-                                    border: `1px solid ${row.isCorrect ? 'rgba(16,185,129,0.35)' : 'rgba(244,63,94,0.35)'}`,
-                                  }}
-                                >
-                                  <div className="font-bold">
-                                    {row.isCorrect ? '✅' : '❌'} Q{idx + 1}. {row.mcq.question}
-                                  </div>
-                                  <div style={{ color: 'var(--text-sub)' }}>
-                                    Your answer:{' '}
-                                    <b>
-                                      {row.mcq.options[row.picked] || String.fromCharCode(65 + row.picked)}
-                                    </b>
-                                    {!row.isCorrect && (
-                                      <>
-                                        {' '}
-                                        · Correct:{' '}
-                                        <b>
-                                          {row.mcq.options[row.correctIndex] ||
-                                            String.fromCharCode(65 + row.correctIndex)}
-                                        </b>
-                                      </>
-                                    )}
-                                  </div>
-                                  {row.explanation && (
-                                    <div className="text-[11.5px]" style={{ color: 'var(--text-dim)' }}>
-                                      {row.explanation}
-                                    </div>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <>
-                        <div className="flex items-center justify-between text-[12px]">
-                          <span
-                            className="font-bold px-2.5 py-1 rounded-full"
-                            style={{ background: 'var(--pill-active)', color: 'var(--accent-1)' }}
-                          >
-                            Q{quizIdx + 1} / {quizPool.length} · {quizPool[quizIdx].difficulty.toUpperCase()}
-                            {quizPool[quizIdx].tag && quizPool[quizIdx].tag !== 'Standard'
-                              ? ` · ${quizPool[quizIdx].tag}`
-                              : ''}
-                          </span>
-                          <span className="font-mono font-bold" style={{ color: 'var(--text-sub)' }}>
-                            Correct: {quizScore}
-                          </span>
-                        </div>
-                        <div className="h-1.5 rounded-full overflow-hidden bg-slate-400/20">
-                          <div
-                            className="xp-fill h-full rounded-full transition-all duration-300"
-                            style={{ width: `${(quizIdx / quizPool.length) * 100}%` }}
-                          />
-                        </div>
-                        <h3 className="text-[16px] sm:text-[17px] font-bold leading-snug">
-                          {quizPool[quizIdx].question}
-                        </h3>
-                        {sanitizeHttpsUrl(quizPool[quizIdx].imageUrl || '') && (
-                          <img
-                            src={sanitizeHttpsUrl(quizPool[quizIdx].imageUrl || '')}
-                            alt="Question diagram"
-                            className="max-h-52 rounded-2xl border object-contain bg-white/80"
-                            style={{ borderColor: 'var(--glass-border)' }}
-                          />
-                        )}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          {quizPool[quizIdx].options.map((opt, oi) => {
-                            const resolvedCorrect = quizGraded
-                              ? quizGraded.correctIndex
-                              : quizPool[quizIdx].correctIndex;
-                            let style: React.CSSProperties = {};
-                            if (quizPicked !== null) {
-                              if (oi === resolvedCorrect) {
-                                style = {
-                                  background: 'rgba(16,185,129,0.22)',
-                                  borderColor: 'rgba(16,185,129,0.6)',
-                                };
-                              } else if (oi === quizPicked) {
-                                style = {
-                                  background: 'rgba(251,113,133,0.22)',
-                                  borderColor: 'rgba(251,113,133,0.6)',
-                                };
-                              }
-                            }
-                            return (
-                              <button
-                                key={oi}
-                                disabled={quizGrading}
-                                onClick={() => handlePickQuiz(oi)}
-                                className="glass-btn rounded-2xl px-4 min-h-[48px] py-2.5 text-left text-[13.5px] font-semibold flex items-center gap-2.5 disabled:opacity-60"
-                                style={style}
-                              >
-                                <span
-                                  className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0"
-                                  style={{
-                                    background: 'var(--glass-soft)',
-                                    border: '1px solid var(--glass-border)',
-                                  }}
-                                >
-                                  {String.fromCharCode(65 + oi)}
-                                </span>
-                                <span>{opt}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                        {quizPicked !== null && (
-                          <>
-                            <div
-                              className="rounded-2xl p-3.5 text-[13px] space-y-1.5"
-                              style={{
-                                background: 'var(--glass-soft)',
-                                border: '1px solid var(--glass-border)',
+                      ) : (
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[13.5px]">
+                            <span className="font-bold tabular-nums" style={{ color: 'var(--text-sub)' }}>
+                              Q{quizIdx + 1} / {quizPool.length}
+                            </span>
+                            <select
+                              value={mistakeSubject}
+                              onChange={(e) => {
+                                setMistakeSubject(e.target.value);
+                                setQuizIdx(0);
+                                setQuizPicked(null);
+                                setQuizGraded(null);
                               }}
+                              className="glass-input rounded-full px-3.5 py-1.5 text-[13.5px] font-semibold"
                             >
-                              <div>
+                              <option value="all">{isHindi ? 'सभी विषय' : 'All Subjects'}</option>
+                              {data.subjects.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {isHindi ? s.hiName : s.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <h4 className="text-[16.5px] font-bold leading-snug">
+                            {quizPool[quizIdx].question}
+                          </h4>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {quizPool[quizIdx].options.map((opt, oi) => {
+                              const resolvedCorrect = quizGraded
+                                ? quizGraded.correctIndex
+                                : quizPool[quizIdx].correctIndex;
+                              let style: React.CSSProperties = {};
+                              if (quizPicked !== null) {
+                                if (oi === resolvedCorrect) {
+                                  style = {
+                                    background: 'rgba(16,185,129,0.22)',
+                                    borderColor: 'rgba(16,185,129,0.6)',
+                                  };
+                                } else if (oi === quizPicked) {
+                                  style = {
+                                    background: 'rgba(251,113,133,0.22)',
+                                    borderColor: 'rgba(251,113,133,0.6)',
+                                  };
+                                }
+                              }
+                              return (
+                                <button
+                                  key={oi}
+                                  type="button"
+                                  disabled={quizGrading}
+                                  onClick={() => handlePickQuiz(oi)}
+                                  className="glass-btn rounded-2xl px-4 min-h-[48px] py-2.5 text-left text-[15px] font-semibold flex items-center gap-2.5 disabled:opacity-60"
+                                  style={style}
+                                >
+                                  <span
+                                    className="w-7 h-7 rounded-full flex items-center justify-center text-[13.5px] font-bold shrink-0"
+                                    style={{
+                                      background: 'var(--glass-soft)',
+                                      border: '1px solid var(--glass-border)',
+                                    }}
+                                  >
+                                    {String.fromCharCode(65 + oi)}
+                                  </span>
+                                  <span>{opt}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {quizPicked !== null && (
+                            <div className="space-y-3 pt-1">
+                              <div
+                                className="rounded-2xl p-3.5 text-[14.5px]"
+                                style={{
+                                  background: 'var(--glass-soft)',
+                                  border: '1px solid var(--glass-border)',
+                                }}
+                              >
                                 <b>
                                   {(
                                     quizGraded
                                       ? quizGraded.isCorrect
                                       : quizPicked === quizPool[quizIdx].correctIndex
                                   )
-                                    ? '✅ Correct!'
-                                    : '❌ Saved to Mistake Book:'}
+                                    ? isHindi
+                                      ? '✅ सही! गलती लिस्ट से हट गई:'
+                                      : '✅ Correct! Cleared from mistakes:'
+                                    : isHindi
+                                      ? '❌ फिर कोशिश करें:'
+                                      : '❌ Review:'}
                                 </b>{' '}
                                 {quizGraded ? quizGraded.explanation : quizPool[quizIdx].explanation}
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setReportTargetMcq(quizPool[quizIdx]);
-                                  setBugText('');
-                                  setModal('bug');
-                                }}
-                                className="text-[11px] font-semibold underline opacity-75 hover:opacity-100"
-                              >
-                                Report wrong question / typo
-                              </button>
+                              <div className="flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={handleNextQuiz}
+                                  className="primary-btn rounded-full px-5 min-h-[44px] text-[14.5px] font-bold"
+                                >
+                                  {quizIdx + 1 < quizPool.length
+                                    ? isHindi
+                                      ? 'अगला प्रश्न →'
+                                      : 'Next Question →'
+                                    : isHindi
+                                      ? 'परिणाम देखें'
+                                      : 'See Result'}
+                                </button>
+                              </div>
                             </div>
-                            <div className="flex justify-end">
-                              <button
-                                onClick={handleNextQuiz}
-                                className="primary-btn rounded-full px-5 min-h-[42px] text-[13px] font-bold"
-                              >
-                                {quizIdx + 1 < quizPool.length ? 'Next Question →' : 'See Result'}
-                              </button>
-                            </div>
-                          </>
-                        )}
-                      </>
-                    )}
-                  </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -2643,18 +2906,18 @@ export default function StudySphereApp() {
                           <div className="font-bold text-[17px] truncate">{user.nickname}</div>
                           {canSeeAdmin && isSupabaseConfigured && (
                             <span
-                              className="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
+                              className="px-2 py-0.5 rounded-full text-[12px] font-bold shrink-0"
                               style={{ background: 'var(--pill-active)', color: 'var(--accent-1)' }}
                             >
                               Admin Verified
                             </span>
                           )}
                         </div>
-                        <div className="text-[12px] truncate" style={{ color: 'var(--text-sub)' }}>
+                        <div className="text-[13.5px] truncate" style={{ color: 'var(--text-sub)' }}>
                           {trackLabel}
                         </div>
                         <div
-                          className="text-[11px] font-semibold mt-0.5"
+                          className="text-[12px] font-semibold mt-0.5"
                           style={{ color: 'var(--accent-2)' }}
                         >
                           {isSupabaseConfigured
@@ -2668,7 +2931,7 @@ export default function StudySphereApp() {
                     <div className="flex flex-wrap gap-2 shrink-0">
                       <button
                         onClick={() => setModal('editProfile')}
-                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[12px] font-bold flex items-center gap-1.5"
+                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-bold flex items-center gap-1.5"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                         Edit Profile
@@ -2679,7 +2942,7 @@ export default function StudySphereApp() {
                           setAuthMsg('');
                           setModal('auth');
                         }}
-                        className="primary-btn rounded-full px-4 min-h-[40px] text-[12px] font-bold"
+                        className="primary-btn rounded-full px-4 min-h-[40px] text-[13.5px] font-bold"
                       >
                         {sessionEmail ? 'Account' : 'Sign In'}
                       </button>
@@ -2689,7 +2952,7 @@ export default function StudySphereApp() {
                             setShowAdmin(true);
                             if (isSupabaseConfigured) refreshAdminStats();
                           }}
-                          className="glass-btn rounded-full px-4 min-h-[40px] text-[12px] font-semibold flex items-center gap-1.5"
+                          className="glass-btn rounded-full px-4 min-h-[40px] text-[13.5px] font-semibold flex items-center gap-1.5"
                         >
                           <Shield className="w-3.5 h-3.5" style={{ color: 'var(--accent-2)' }} />
                           Admin Panel
@@ -2704,7 +2967,7 @@ export default function StudySphereApp() {
                       <div className="flex items-center justify-between">
                         <h2 className="font-bold text-[15px]">Achievements</h2>
                         <span
-                          className="px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 tabular-nums"
+                          className="px-2.5 py-1 rounded-full text-[12px] font-bold flex items-center gap-1 tabular-nums"
                           style={{ background: 'var(--glass-soft)', border: '1px solid var(--glass-border)' }}
                         >
                           <Snowflake className="w-3.5 h-3.5" style={{ color: 'var(--accent-1)' }} />
@@ -2731,45 +2994,74 @@ export default function StudySphereApp() {
                               className="w-5 h-5"
                               style={{ color: b.unlocked ? 'var(--accent-1)' : 'var(--text-dim)' }}
                             />
-                            <div className="text-[12px] font-bold">{b.name}</div>
+                            <div className="text-[13.5px] font-bold">{b.name}</div>
                           </div>
                         ))}
                       </div>
                     </div>
 
-                    <div className="glass rounded-[24px] p-4 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <h2 className="font-bold text-[15px]">Saved Offline</h2>
-                        <span
-                          className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full tabular-nums"
-                          style={{ background: 'rgba(16,185,129,0.14)', color: 'var(--accent-2)' }}
-                        >
-                          {user.offlineSaved.length} saved
-                        </span>
+                    {/* Leaderboard (moved from Home for a clean Home screen) */}
+                    <div className="glass rounded-[24px] p-4 sm:p-5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="font-bold text-[17px] flex items-center gap-2">
+                          <Trophy className="w-5 h-5" style={{ color: 'var(--accent-3)' }} />
+                          {isHindi ? 'लीडरबोर्ड' : 'Leaderboard'}
+                        </h2>
+                        <div className="flex gap-1.5">
+                          {(['all', 'track'] as const).map((sc) => (
+                            <button
+                              key={sc}
+                              type="button"
+                              onClick={() => setLbScope(sc)}
+                              className="glass-btn rounded-full px-3 py-1 text-[14px] font-bold"
+                              style={
+                                lbScope === sc
+                                  ? { background: 'var(--pill-active)', borderColor: 'var(--accent-1)' }
+                                  : undefined
+                              }
+                            >
+                              {sc === 'all'
+                                ? isHindi
+                                  ? 'सभी'
+                                  : 'All India'
+                                : isHindi
+                                  ? 'मेरा ट्रैक'
+                                  : 'My Track'}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                      {user.offlineSaved.length === 0 ? (
-                        <div className="text-[12.5px] py-3" style={{ color: 'var(--text-dim)' }}>
-                          Tap Save inside any chapter to keep sheets &amp; audio offline.
-                        </div>
-                      ) : (
-                        <div className="space-y-2">
-                          {user.offlineSaved
-                            .map((id) => data.chapters.find((c) => c.id === id))
-                            .filter((ch): ch is Chapter => Boolean(ch))
-                            .map((ch) => (
-                              <button
-                                key={ch.id}
-                                onClick={() => openChapter(ch.id)}
-                                className="w-full glass-btn rounded-xl px-3 py-2 flex items-center justify-between text-[12.5px] font-semibold"
-                              >
-                                <span className="truncate">📄 {ch.title}</span>
-                                <span className="text-[11px]" style={{ color: 'var(--accent-2)' }}>
-                                  Offline
-                                </span>
-                              </button>
-                            ))}
-                        </div>
-                      )}
+                      <div className="space-y-2">
+                        {leaderboard.slice(0, 8).map((u, idx) => (
+                          <div
+                            key={`${u.nickname}-${idx}`}
+                            className="rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3"
+                            style={{
+                              background: u.isMe ? 'var(--pill-active)' : 'var(--glass-soft)',
+                              border: `1px solid ${u.isMe ? 'var(--pill-active-border)' : 'var(--glass-border)'}`,
+                            }}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="font-mono font-extrabold text-[14px] w-7 text-center shrink-0">
+                                {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
+                              </span>
+                              <span className="text-xl shrink-0">{u.avatar || '🎓'}</span>
+                              <div className="min-w-0">
+                                <div className="text-[14.5px] font-bold truncate">{u.nickname}</div>
+                                <div className="text-[13.5px] truncate" style={{ color: 'var(--text-dim)' }}>
+                                  {u.cls}
+                                </div>
+                              </div>
+                            </div>
+                            <span
+                              className="font-mono font-bold text-[14px] shrink-0 tabular-nums"
+                              style={{ color: 'var(--accent-2)' }}
+                            >
+                              {u.xp} XP
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </div>
 
@@ -2792,7 +3084,7 @@ export default function StudySphereApp() {
                           <div className="font-bold text-[14px]">
                             {isHindi ? 'ऑफ़िशियल Telegram चैनल' : 'Join Telegram Channel'}
                           </div>
-                          <div className="text-[12px] truncate" style={{ color: 'var(--text-sub)' }}>
+                          <div className="text-[13.5px] truncate" style={{ color: 'var(--text-sub)' }}>
                             {isHindi ? 'रोज़ क्विज़, PDF अलर्ट और अपडेट्स' : 'Daily quizzes, PDF alerts & updates'}
                           </div>
                         </div>
@@ -2815,8 +3107,8 @@ export default function StudySphereApp() {
                             className="glass-tile rounded-2xl p-3 flex items-center justify-between gap-2"
                           >
                             <div className="min-w-0">
-                              <div className="font-bold text-[13px] truncate">{bk.title}</div>
-                              <div className="text-[11px] truncate" style={{ color: 'var(--text-dim)' }}>
+                              <div className="font-bold text-[14.5px] truncate">{bk.title}</div>
+                              <div className="text-[12px] truncate" style={{ color: 'var(--text-dim)' }}>
                                 {bk.subtitle}
                               </div>
                             </div>
@@ -2832,13 +3124,13 @@ export default function StudySphereApp() {
                     <div className="glass rounded-[24px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <div className="font-bold text-[15px]">{data.settings.proBannerTitle}</div>
-                        <div className="text-[12.5px]" style={{ color: 'var(--text-sub)' }}>
+                        <div className="text-[14px]" style={{ color: 'var(--text-sub)' }}>
                           {data.settings.proBannerDesc}
                         </div>
                       </div>
                       <button
                         onClick={() => toast('Coming soon.')}
-                        className="glass-btn rounded-full px-4 min-h-[40px] text-[12px] font-bold shrink-0"
+                        className="glass-btn rounded-full px-4 min-h-[40px] text-[13.5px] font-bold shrink-0"
                       >
                         Learn More
                       </button>
@@ -2851,7 +3143,7 @@ export default function StudySphereApp() {
                     <div className="flex flex-wrap gap-2">
                       <button
                         onClick={() => setUser((u) => ({ ...u, liteMode: !u.liteMode }))}
-                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[12px] font-semibold flex items-center gap-1.5"
+                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-semibold flex items-center gap-1.5"
                         style={
                           user.liteMode
                             ? { background: 'var(--pill-active)', borderColor: 'var(--accent-1)' }
@@ -2863,39 +3155,39 @@ export default function StudySphereApp() {
                       </button>
                       <button
                         onClick={handleEnableReminders}
-                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[12px] font-semibold flex items-center gap-1.5"
+                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-semibold flex items-center gap-1.5"
                       >
                         <Bell className="w-3.5 h-3.5" /> Enable Reminders
                       </button>
                       <button
                         onClick={() => setModal('bug')}
-                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[12px] font-semibold flex items-center gap-1.5"
+                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-semibold flex items-center gap-1.5"
                       >
                         <Bug className="w-3.5 h-3.5" /> Report Bug
                       </button>
                       <Link
                         href="/privacy"
                         prefetch={false}
-                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[12px] font-semibold flex items-center gap-1.5"
+                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-semibold flex items-center gap-1.5"
                       >
                         <Lock className="w-3.5 h-3.5" /> Privacy Policy
                       </Link>
                       <Link
                         href="/terms"
                         prefetch={false}
-                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[12px] font-semibold flex items-center gap-1.5"
+                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-semibold flex items-center gap-1.5"
                       >
                         <FileText className="w-3.5 h-3.5" /> Terms
                       </Link>
                       <button
                         onClick={handleExportBackup}
-                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[12px] font-semibold flex items-center gap-1.5"
+                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-semibold flex items-center gap-1.5"
                       >
                         <Download className="w-3.5 h-3.5" /> Export Data
                       </button>
                       <button
                         onClick={() => setModal('deleteConfirm')}
-                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[12px] font-semibold flex items-center gap-1.5"
+                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-semibold flex items-center gap-1.5"
                         style={{ color: 'var(--accent-danger)' }}
                       >
                         <Trash2 className="w-3.5 h-3.5" />{' '}
@@ -2919,7 +3211,7 @@ export default function StudySphereApp() {
             <button
               key={item.id}
               onClick={() => goTab(i)}
-              className="relative flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-[18px] text-[11px] font-semibold cursor-pointer"
+              className="relative flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[50px] rounded-[18px] text-[13.5px] font-bold cursor-pointer"
               style={{ color: active ? 'var(--text-main)' : 'var(--text-sub)' }}
             >
               {active && (
@@ -2933,7 +3225,7 @@ export default function StudySphereApp() {
                   }}
                 />
               )}
-              <Icon className="w-[18px] h-[18px] relative z-10" />
+              <Icon className="w-[20px] h-[20px] relative z-10" />
               <span className="relative z-10">{isHindi ? item.hi : item.en}</span>
             </button>
           );
@@ -2944,18 +3236,31 @@ export default function StudySphereApp() {
       <AnimatePresence>
         {activeChapter && (
           <ChapterReader
-            key={activeChapter.id}
+            key={`${activeChapter.id}-${chapterInitialTab}`}
             chapter={activeChapter}
             siblingChapters={siblingChapters}
-            onSelectChapter={openChapter}
+            onSelectChapter={(id) => openChapter(id, chapterInitialTab)}
             subject={activeSubject || undefined}
             lang={user.lang}
+            initialTab={chapterInitialTab}
             mcqs={data.mcqs.filter((m) => m.published !== false && m.chapterId === activeChapter.id)}
             isBookmarked={user.bookmarks.includes(activeChapter.id)}
             noteDone={user.completedNotes.includes(activeChapter.id)}
             videoDone={user.completedVideos.includes(activeChapter.id)}
             audioDone={user.completedAudios.includes(activeChapter.id)}
             onBack={() => setActiveChapterId(null)}
+            onBestMcqScore={(score, total) => {
+              setUser((u) => {
+                const prevBest = u.chapterQuizBest?.[activeChapter.id];
+                if (prevBest && prevBest.score / Math.max(1, prevBest.total) >= score / Math.max(1, total)) {
+                  return u;
+                }
+                return {
+                  ...u,
+                  chapterQuizBest: { ...(u.chapterQuizBest || {}), [activeChapter.id]: { score, total } },
+                };
+              });
+            }}
             onToggleBookmark={() => {
               const has = user.bookmarks.includes(activeChapter.id);
               setUser((u) => ({
@@ -3309,7 +3614,7 @@ export default function StudySphereApp() {
                 <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => setShowAllNotifs((v) => !v)}
-                    className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                    className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-semibold"
                   >
                     {showAllNotifs ? 'My Track' : 'Show All'}
                   </button>
@@ -3320,7 +3625,7 @@ export default function StudySphereApp() {
                         notifications: d.notifications.map((n) => ({ ...n, read: true })),
                       }))
                     }
-                    className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                    className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-semibold"
                   >
                     Mark read
                   </button>
@@ -3334,7 +3639,7 @@ export default function StudySphereApp() {
               </div>
               <div className="scroll-pane flex-1 space-y-2.5">
                 {visibleNotifications.length === 0 ? (
-                  <div className="text-[13px] py-8 text-center" style={{ color: 'var(--text-dim)' }}>
+                  <div className="text-[14.5px] py-8 text-center" style={{ color: 'var(--text-dim)' }}>
                     No new alerts for your track!
                   </div>
                 ) : (
@@ -3348,10 +3653,10 @@ export default function StudySphereApp() {
                       }}
                     >
                       <div className="font-bold text-[13.5px]">{n.title}</div>
-                      <div className="text-[12.5px] mt-1" style={{ color: 'var(--text-sub)' }}>
+                      <div className="text-[14px] mt-1" style={{ color: 'var(--text-sub)' }}>
                         {n.body}
                       </div>
-                      <div className="text-[10.5px] mt-1.5" style={{ color: 'var(--text-dim)' }}>
+                      <div className="text-[12px] mt-1.5" style={{ color: 'var(--text-dim)' }}>
                         {n.targetBoard} · {n.targetClass} · {n.time}
                       </div>
                     </div>
@@ -3488,7 +3793,7 @@ export default function StudySphereApp() {
                     }}
                   >
                     <div
-                      className="text-[11px] font-bold uppercase mb-2"
+                      className="text-[12px] font-bold uppercase mb-2"
                       style={{ color: 'var(--text-dim)' }}
                     >
                       {flashFlipped ? 'Answer / Formula' : 'Tap to Flip · Swipe Left/Right'}
@@ -3503,7 +3808,7 @@ export default function StudySphereApp() {
                         setFlashFlipped(false);
                         setFlashIdx((i) => i + 1);
                       }}
-                      className="glass-btn rounded-full py-2.5 text-[12.5px] font-bold"
+                      className="glass-btn rounded-full py-2.5 text-[14px] font-bold"
                     >
                       ← Revise Again
                     </button>
@@ -3526,7 +3831,7 @@ export default function StudySphereApp() {
                         setFlashFlipped(false);
                         setFlashIdx((i) => i + 1);
                       }}
-                      className="primary-btn rounded-full py-2.5 text-[12.5px] font-bold"
+                      className="primary-btn rounded-full py-2.5 text-[14px] font-bold"
                     >
                       Got It (+10 XP) →
                     </button>
@@ -3551,11 +3856,11 @@ export default function StudySphereApp() {
                   {sessionEmail ? (
                     <div className="space-y-3 pt-1">
                       <div
-                        className="rounded-2xl p-3.5 text-[13px]"
+                        className="rounded-2xl p-3.5 text-[14.5px]"
                         style={{ background: 'var(--glass-soft)', border: '1px solid var(--glass-border)' }}
                       >
                         <div
-                          className="text-[11px] font-bold uppercase mb-1"
+                          className="text-[12px] font-bold uppercase mb-1"
                           style={{ color: 'var(--text-dim)' }}
                         >
                           Signed in as
@@ -3565,14 +3870,14 @@ export default function StudySphereApp() {
                       <button
                         type="button"
                         onClick={() => setModal('editProfile')}
-                        className="primary-btn w-full rounded-full py-2.5 text-[13px] font-bold"
+                        className="primary-btn w-full rounded-full py-2.5 text-[14.5px] font-bold"
                       >
                         Edit Profile, Avatar &amp; Track
                       </button>
                       <button
                         type="button"
                         onClick={handleSignOut}
-                        className="glass-btn w-full rounded-full py-2.5 text-[13px] font-bold flex items-center justify-center gap-2"
+                        className="glass-btn w-full rounded-full py-2.5 text-[14.5px] font-bold flex items-center justify-center gap-2"
                       >
                         <LogOut className="w-4 h-4" /> Sign Out
                       </button>
@@ -3593,7 +3898,7 @@ export default function StudySphereApp() {
                                 setAuthError('');
                                 setAuthMsg('');
                               }}
-                              className="rounded-full py-1.5 text-[12.5px] font-bold"
+                              className="rounded-full py-1.5 text-[14px] font-bold"
                               style={
                                 authMode === mode
                                   ? {
@@ -3612,11 +3917,11 @@ export default function StudySphereApp() {
                         type="button"
                         disabled={authBusy}
                         onClick={handleGoogleSignIn}
-                        className="glass-btn w-full rounded-full py-2.5 text-[13px] font-bold disabled:opacity-60"
+                        className="glass-btn w-full rounded-full py-2.5 text-[14.5px] font-bold disabled:opacity-60"
                       >
                         Continue with Google
                       </button>
-                      <div className="text-center text-[11px]" style={{ color: 'var(--text-dim)' }}>
+                      <div className="text-center text-[12px]" style={{ color: 'var(--text-dim)' }}>
                         — or continue with email —
                       </div>
                       {(!isSupabaseConfigured || authMode === 'signup') && (
@@ -3625,7 +3930,7 @@ export default function StudySphereApp() {
                           value={authNick}
                           onChange={(e) => setAuthNick(e.target.value)}
                           placeholder="Public nickname"
-                          className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[13px]"
+                          className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[14.5px]"
                         />
                       )}
                       <input
@@ -3635,7 +3940,7 @@ export default function StudySphereApp() {
                         value={authEmail}
                         onChange={(e) => setAuthEmail(e.target.value)}
                         placeholder="Email address"
-                        className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[13px]"
+                        className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[14.5px]"
                       />
                       <div className="relative">
                         <input
@@ -3645,7 +3950,7 @@ export default function StudySphereApp() {
                           value={authPassword}
                           onChange={(e) => setAuthPassword(e.target.value)}
                           placeholder="Password (min 6 characters)"
-                          className="glass-input w-full rounded-xl pl-3.5 pr-10 py-2.5 text-[13px]"
+                          className="glass-input w-full rounded-xl pl-3.5 pr-10 py-2.5 text-[14.5px]"
                         />
                         <button
                           type="button"
@@ -3656,19 +3961,19 @@ export default function StudySphereApp() {
                         </button>
                       </div>
                       {authError && (
-                        <div className="rounded-xl px-3 py-2 text-[12px] font-medium bg-rose-500/12 text-rose-600">
+                        <div className="rounded-xl px-3 py-2 text-[13.5px] font-medium bg-rose-500/12 text-rose-600">
                           {authError}
                         </div>
                       )}
                       {authMsg && (
-                        <div className="rounded-xl px-3 py-2 text-[12px] font-medium bg-emerald-500/12 text-emerald-700">
+                        <div className="rounded-xl px-3 py-2 text-[13.5px] font-medium bg-emerald-500/12 text-emerald-700">
                           {authMsg}
                         </div>
                       )}
                       <button
                         type="submit"
                         disabled={authBusy}
-                        className="primary-btn w-full rounded-full py-2.5 text-[13px] font-bold disabled:opacity-60"
+                        className="primary-btn w-full rounded-full py-2.5 text-[14.5px] font-bold disabled:opacity-60"
                       >
                         {authBusy
                           ? 'Please wait...'
@@ -3679,7 +3984,7 @@ export default function StudySphereApp() {
                               : 'Create Account'}
                       </button>
                       {isSupabaseConfigured && authMode === 'signin' && (
-                        <div className="flex items-center justify-between text-[12px] font-semibold">
+                        <div className="flex items-center justify-between text-[13.5px] font-semibold">
                           <button
                             type="button"
                             onClick={handleForgotPassword}
@@ -3710,17 +4015,17 @@ export default function StudySphereApp() {
                     value={recoveryPassword}
                     onChange={(e) => setRecoveryPassword(e.target.value)}
                     placeholder="New password (min 6 chars)"
-                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[13px]"
+                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[14.5px]"
                   />
                   {authError && (
-                    <div className="rounded-xl px-3 py-2 text-[12px] bg-rose-500/12 text-rose-600">
+                    <div className="rounded-xl px-3 py-2 text-[13.5px] bg-rose-500/12 text-rose-600">
                       {authError}
                     </div>
                   )}
                   <button
                     type="submit"
                     disabled={authBusy}
-                    className="primary-btn w-full rounded-full py-2.5 text-[13px] font-bold"
+                    className="primary-btn w-full rounded-full py-2.5 text-[14.5px] font-bold"
                   >
                     {authBusy ? 'Updating...' : 'Update Password'}
                   </button>
@@ -3732,7 +4037,7 @@ export default function StudySphereApp() {
                   <h3 className="font-bold text-[17px]" style={{ color: 'var(--accent-danger)' }}>
                     {sessionUserId ? 'Delete Account & Data?' : 'Reset Local Data?'}
                   </h3>
-                  <p className="text-[13px]" style={{ color: 'var(--text-sub)' }}>
+                  <p className="text-[14.5px]" style={{ color: 'var(--text-sub)' }}>
                     {sessionUserId
                       ? 'This permanently removes your account, XP, streak, bookmarks, and mistake book from StudySphere cloud and this device.'
                       : 'This clears all saved progress on this device.'}
@@ -3741,7 +4046,7 @@ export default function StudySphereApp() {
                     <button
                       type="button"
                       onClick={() => setModal('none')}
-                      className="glass-btn rounded-full py-2.5 text-[13px] font-bold"
+                      className="glass-btn rounded-full py-2.5 text-[14.5px] font-bold"
                     >
                       Cancel
                     </button>
@@ -3749,7 +4054,7 @@ export default function StudySphereApp() {
                       type="button"
                       disabled={deleteBusy}
                       onClick={handleDeleteAccountConfirmed}
-                      className="rounded-full py-2.5 text-[13px] font-bold text-white"
+                      className="rounded-full py-2.5 text-[14.5px] font-bold text-white"
                       style={{ background: '#dc2626' }}
                     >
                       {deleteBusy ? 'Deleting...' : 'Yes, Delete'}
@@ -3776,7 +4081,10 @@ export default function StudySphereApp() {
                     </button>
                   </div>
                   {reportTargetMcq && (
-                    <div className="rounded-xl p-2.5 text-[12px]" style={{ background: 'var(--glass-soft)' }}>
+                    <div
+                      className="rounded-xl p-2.5 text-[13.5px]"
+                      style={{ background: 'var(--glass-soft)' }}
+                    >
                       <b>Question:</b> {reportTargetMcq.question}
                     </div>
                   )}
@@ -3790,11 +4098,11 @@ export default function StudySphereApp() {
                         ? 'e.g., Option B should be correct / typo...'
                         : 'e.g., Class 10 UP Board PDF link broken...'
                     }
-                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[13px]"
+                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-[14.5px]"
                   />
                   <button
                     type="submit"
-                    className="primary-btn w-full rounded-full py-2.5 text-[13px] font-bold"
+                    className="primary-btn w-full rounded-full py-2.5 text-[14.5px] font-bold"
                   >
                     Submit to Admin Inbox
                   </button>

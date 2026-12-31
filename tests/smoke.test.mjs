@@ -97,3 +97,16 @@ test('No hardcoded Supabase secret keys exist', () => {
   assert.ok(!allSrc.includes('sb_secret_'), 'Secret Supabase key must never appear in source');
   assert.ok(!allSrc.includes('service_role'), 'service_role key must never appear in source');
 });
+
+test('Seed defines all 6 separate exam countdown dates and components keep >=12px font floor', () => {
+  const seed = fs.readFileSync(path.join(root, 'src', 'lib', 'seed.ts'), 'utf8');
+  for (const id of ['cbse-10', 'cbse-12', 'up-10', 'up-12', 'jee', 'neet']) {
+    assert.ok(seed.includes(`id: '${id}'`), `Missing countdown id "${id}" in seed.ts`);
+  }
+  const compDir = path.join(root, 'src', 'components');
+  for (const file of fs.readdirSync(compDir).filter((f) => f.endsWith('.tsx'))) {
+    const content = fs.readFileSync(path.join(compDir, file), 'utf8');
+    const tiny = content.match(/text-\[(9(\.\d+)?|10(\.\d+)?|11(\.\d+)?)px\]/g);
+    assert.ok(!tiny, `Tiny sub-12px font found in ${file}: ${tiny?.join(', ')}`);
+  }
+});

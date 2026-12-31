@@ -76,13 +76,13 @@ export default function WeeklyChart({
                 </linearGradient>
               </defs>
             </svg>
-            <span className="absolute text-[10.5px] font-extrabold tabular-nums">{goalPct}%</span>
+            <span className="absolute text-[12px] font-extrabold tabular-nums">{goalPct}%</span>
           </button>
           <div className="min-w-0">
             <h2 className="font-bold text-[15px] leading-tight">
               {isHindi ? 'साप्ताहिक प्रगति' : 'Weekly Activity'}
             </h2>
-            <p className="text-[11.5px] tabular-nums truncate" style={{ color: 'var(--text-dim)' }}>
+            <p className="text-[12.5px] tabular-nums truncate" style={{ color: 'var(--text-dim)' }}>
               {isHindi
                 ? `आज: ${todayMin}/${dailyGoalMin}m · 7 दिन: ${totalMin}m`
                 : `Today: ${todayMin}/${dailyGoalMin}m · 7d: ${totalMin}m`}
@@ -90,7 +90,7 @@ export default function WeeklyChart({
           </div>
         </div>
         <span
-          className="px-2.5 py-1 rounded-full text-[12px] font-bold flex items-center gap-1 tabular-nums shrink-0"
+          className="px-2.5 py-1 rounded-full text-[13.5px] font-bold flex items-center gap-1 tabular-nums shrink-0"
           style={{ background: 'rgba(245,158,11,0.14)', color: 'var(--accent-3)' }}
         >
           <Flame className="w-3.5 h-3.5" />
@@ -105,7 +105,7 @@ export default function WeeklyChart({
           return (
             <div key={d} className="flex flex-col items-center gap-1">
               <div
-                className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold transition-transform"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-[12px] font-bold transition-transform"
                 style={{
                   background: active ? 'var(--accent-grad)' : 'var(--glass-soft)',
                   color: active ? '#fff' : 'var(--text-dim)',
@@ -118,7 +118,7 @@ export default function WeeklyChart({
                 {active ? <Check className="w-3.5 h-3.5" strokeWidth={3} /> : getWeekDayLabel(d)}
               </div>
               <span
-                className="text-[10.5px] font-semibold"
+                className="text-[12px] font-semibold"
                 style={{ color: isToday ? 'var(--accent-1)' : 'var(--text-dim)' }}
               >
                 {isToday ? (isHindi ? 'आज' : 'Today') : getWeekDayLabel(d)}

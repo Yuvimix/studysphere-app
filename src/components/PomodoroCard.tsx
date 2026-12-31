@@ -87,7 +87,7 @@ function PomodoroCardInner({
                 setPomoMode(m);
                 setPomoSec((m === 'study' ? 25 : 5) * 60);
               }}
-              className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold"
+              className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-bold"
               style={
                 pomoMode === m
                   ? {
@@ -129,7 +129,7 @@ function PomodoroCardInner({
           </div>
         </div>
         <div className="flex-1 space-y-2">
-          <div className="text-[12.5px]" style={{ color: 'var(--text-sub)' }}>
+          <div className="text-[14px]" style={{ color: 'var(--text-sub)' }}>
             {pomoRunning
               ? 'Deep focus mode active — stay off distractions!'
               : 'Ready for a distraction-free study block.'}
@@ -146,7 +146,7 @@ function PomodoroCardInner({
                   return next;
                 });
               }}
-              className="primary-btn rounded-full px-4 min-h-[40px] text-[12px] font-bold"
+              className="primary-btn rounded-full px-4 min-h-[40px] text-[13.5px] font-bold"
             >
               {pomoRunning ? 'Pause' : 'Start'}
             </button>
@@ -156,7 +156,7 @@ function PomodoroCardInner({
                 setPomoRunning(false);
                 setPomoSec((pomoMode === 'study' ? 25 : 5) * 60);
               }}
-              className="glass-btn rounded-full px-3 min-h-[40px] text-[12px] font-semibold"
+              className="glass-btn rounded-full px-3 min-h-[40px] text-[13.5px] font-semibold"
             >
               Reset
             </button>

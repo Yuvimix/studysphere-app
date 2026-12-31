@@ -26,6 +26,7 @@ import {
   PanelRightOpen,
   Pause,
   Play,
+  Sparkles,
   StickyNote,
   Video,
 } from 'lucide-react';
@@ -38,6 +39,7 @@ interface ChapterReaderProps {
   subject?: Subject;
   lang: LangMode;
   mcqs: McqItem[];
+  initialTab?: ChapterTab;
   isBookmarked: boolean;
   noteDone: boolean;
   videoDone: boolean;
@@ -51,6 +53,7 @@ interface ChapterReaderProps {
   onMarkAudio: () => void;
   onStartActivity?: (kind: 'note' | 'video' | 'audio') => void;
   onAnswerMcq: (mcq: McqItem, isRight: boolean) => void;
+  onBestMcqScore?: (score: number, total: number) => void;
   onSubmitMcq?: (
     mcq: McqItem,
     selectedIndex: number,
@@ -62,6 +65,7 @@ interface ChapterReaderProps {
 
 const TABS: { id: ChapterTab; label: string; hi: string; icon: typeof FileText }[] = [
   { id: 'notes', label: 'Notes', hi: 'नोट्स', icon: FileText },
+  { id: 'formula', label: 'Formula', hi: 'फ़ॉर्मूला', icon: Sparkles },
   { id: 'video', label: 'Video', hi: 'वीडियो', icon: Video },
   { id: 'audio', label: 'Audio', hi: 'ऑडियो', icon: Headphones },
   { id: 'mcq', label: 'MCQ', hi: 'MCQ', icon: CheckCircle2 },
@@ -75,6 +79,7 @@ export default function ChapterReader({
   subject,
   lang,
   mcqs,
+  initialTab = 'notes',
   isBookmarked,
   noteDone,
   videoDone,
@@ -88,21 +93,27 @@ export default function ChapterReader({
   onMarkAudio,
   onStartActivity,
   onAnswerMcq,
+  onBestMcqScore,
   onSubmitMcq,
   onReportQuestion,
   onReportBrokenPdf,
   onToast,
 }: ChapterReaderProps) {
-  const [tabIdx, setTabIdx] = useState(0);
+  const [tabIdx, setTabIdx] = useState(() => {
+    const idx = TABS.findIndex((t) => t.id === initialTab);
+    return idx >= 0 ? idx : 0;
+  });
   const [dir, setDir] = useState(1);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [progress, setProgress] = useState(24);
-  const [noteFontSize, setNoteFontSize] = useState(14);
+  const [noteFontSize, setNoteFontSize] = useState(16);
   const [readMode, setReadMode] = useState<NotesReadMode>('glass');
   const [focusMode, setFocusMode] = useState(false);
   const [showSidePanel, setShowSidePanel] = useState(true);
-  const [pdfChoice, setPdfChoice] = useState<'notes' | 'formula'>('notes');
+  const [pdfChoice, setPdfChoice] = useState<'notes' | 'formula'>(
+    initialTab === 'formula' ? 'formula' : 'notes',
+  );
   const [mobilePane, setMobilePane] = useState<'pdf' | 'summary'>('pdf');
   const [quickNote, setQuickNote] = useState('');
   const [answers, setAnswers] = useState<Record<string, number>>({});
@@ -147,11 +158,14 @@ export default function ChapterReader({
   };
 
   const startedActivitiesRef = useRef<Set<string>>(new Set());
+  const reportedBestRef = useRef<string>('');
 
   useEffect(() => {
     const activeTabId = TABS[tabIdx]?.id;
+    if (activeTabId === 'formula' && safeFormulaPdf) setPdfChoice('formula');
+    else if (activeTabId === 'notes' && safeNotesPdf) setPdfChoice('notes');
     const kind =
-      activeTabId === 'notes'
+      activeTabId === 'notes' || activeTabId === 'formula'
         ? 'note'
         : activeTabId === 'video'
           ? 'video'
@@ -163,7 +177,22 @@ export default function ChapterReader({
     if (startedActivitiesRef.current.has(key)) return;
     startedActivitiesRef.current.add(key);
     onStartActivity?.(kind);
-  }, [tabIdx, chapter.id, onStartActivity]);
+  }, [tabIdx, chapter.id, onStartActivity, safeFormulaPdf, safeNotesPdf]);
+
+  useEffect(() => {
+    if (!onBestMcqScore || mcqs.length === 0) return;
+    const answeredCount = mcqs.filter((m) => answers[m.id] !== undefined).length;
+    if (answeredCount < mcqs.length) return;
+    const score = mcqs.reduce((acc, m) => {
+      const graded = gradedMap[m.id];
+      const ok = graded ? graded.isCorrect : answers[m.id] === m.correctIndex;
+      return acc + (ok ? 1 : 0);
+    }, 0);
+    const key = `${chapter.id}:${score}:${mcqs.length}`;
+    if (reportedBestRef.current === key) return;
+    reportedBestRef.current = key;
+    onBestMcqScore(score, mcqs.length);
+  }, [answers, gradedMap, mcqs, chapter.id, onBestMcqScore]);
 
   useEffect(() => {
     if (!playing || chapter.audioUrl) return;
@@ -258,7 +287,7 @@ export default function ChapterReader({
     <div className={summaryPanelClass}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span
-          className="text-[10.5px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full"
+          className="text-[12px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full"
           style={{ background: 'var(--pill-active)', color: 'var(--accent-1)' }}
         >
           {lang === 'hi' ? 'सारांश और सूत्र' : 'Summary & Formulas'}
@@ -267,7 +296,7 @@ export default function ChapterReader({
           <button
             type="button"
             onClick={() => setNoteFontSize((s) => Math.max(12, s - 1))}
-            className="glass-btn rounded-full px-2 py-1 text-[10.5px] font-bold"
+            className="glass-btn rounded-full px-2 py-1 text-[12px] font-bold"
             aria-label="Decrease text size"
           >
             A-
@@ -275,7 +304,7 @@ export default function ChapterReader({
           <button
             type="button"
             onClick={() => setNoteFontSize((s) => Math.min(20, s + 1))}
-            className="glass-btn rounded-full px-2 py-1 text-[10.5px] font-bold"
+            className="glass-btn rounded-full px-2 py-1 text-[12px] font-bold"
             aria-label="Increase text size"
           >
             A+
@@ -285,7 +314,7 @@ export default function ChapterReader({
               key={rm}
               type="button"
               onClick={() => setReadMode(rm)}
-              className="rounded-full px-2 py-1 text-[10px] font-bold capitalize cursor-pointer"
+              className="rounded-full px-2 py-1 text-[12px] font-bold capitalize cursor-pointer"
               style={{
                 background: readMode === rm ? 'var(--pill-active)' : 'rgba(148,163,184,0.16)',
                 border: `1px solid ${readMode === rm ? 'var(--accent-1)' : 'transparent'}`,
@@ -313,7 +342,7 @@ export default function ChapterReader({
 
       {chapter.formulas.length > 0 && (
         <div className="space-y-2">
-          <div className="text-[11px] font-bold uppercase tracking-wider opacity-70">
+          <div className="text-[12px] font-bold uppercase tracking-wider opacity-70">
             {lang === 'hi' ? 'मुख्य सूत्र (Key Formulas)' : 'Key Formulas'}
           </div>
           <div className="grid grid-cols-1 gap-2">
@@ -341,7 +370,7 @@ export default function ChapterReader({
 
       {/* Private Quick Note */}
       <div className="pt-3 border-t space-y-1.5" style={{ borderColor: 'var(--glass-border)' }}>
-        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider opacity-75">
+        <div className="flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wider opacity-75">
           <StickyNote className="w-3.5 h-3.5" style={{ color: 'var(--accent-3)' }} />
           {lang === 'hi' ? 'मेरा निजी नोट' : 'My Quick Note'}
         </div>
@@ -350,7 +379,7 @@ export default function ChapterReader({
           value={quickNote}
           onChange={(e) => handleQuickNoteChange(e.target.value)}
           placeholder={lang === 'hi' ? 'अपने डाउट या ट्रिक यहाँ लिखें…' : 'Save a personal tip or doubt…'}
-          className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px] resize-none"
+          className="glass-input w-full rounded-xl px-3 py-2 text-[14px] resize-none"
         />
       </div>
 
@@ -358,7 +387,7 @@ export default function ChapterReader({
         <button
           type="button"
           onClick={() => onReportBrokenPdf(chapter)}
-          className="flex items-center gap-1.5 text-[11.5px] font-semibold opacity-70 hover:opacity-100 cursor-pointer"
+          className="flex items-center gap-1.5 text-[12.5px] font-semibold opacity-70 hover:opacity-100 cursor-pointer"
         >
           <Flag className="w-3 h-3" />
           {lang === 'hi' ? 'PDF नहीं खुल रहा? रिपोर्ट करें' : 'Report broken PDF link'}
@@ -391,7 +420,7 @@ export default function ChapterReader({
           <div className="flex items-center gap-2 min-w-0">
             <button
               onClick={onBack}
-              className="glass-btn rounded-full px-3 min-h-[38px] text-[12.5px] font-bold flex items-center gap-1 shrink-0"
+              className="glass-btn rounded-full px-3 min-h-[38px] text-[14px] font-bold flex items-center gap-1 shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
               <span className="hidden sm:inline">{lang === 'hi' ? 'पीछे' : 'Back'}</span>
@@ -403,14 +432,14 @@ export default function ChapterReader({
                 </div>
                 {chapter.tag && chapter.tag !== 'Standard' && (
                   <span
-                    className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
+                    className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[12px] font-bold shrink-0"
                     style={{ background: 'rgba(245,158,11,0.18)', color: 'var(--accent-3)' }}
                   >
                     {chapter.tag}
                   </span>
                 )}
               </div>
-              <div className="text-[11px] truncate" style={{ color: 'var(--text-dim)' }}>
+              <div className="text-[12px] truncate" style={{ color: 'var(--text-dim)' }}>
                 {subject ? (lang === 'hi' ? subject.hiName : subject.name) : ''} · {chapter.num} ·{' '}
                 {chapter.duration} · <span style={{ color: syllabusColor }}>{syllabusLabel}</span>
               </div>
@@ -461,7 +490,7 @@ export default function ChapterReader({
             </button>
             <button
               onClick={handleDownloadAction}
-              className="glass-btn rounded-full px-3 min-h-[38px] text-[12px] font-semibold flex items-center gap-1.5"
+              className="glass-btn rounded-full px-3 min-h-[38px] text-[13.5px] font-semibold flex items-center gap-1.5"
             >
               <Download className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">
@@ -472,13 +501,13 @@ export default function ChapterReader({
         </div>
       ) : (
         <div className="flex items-center justify-between gap-2 mb-2 px-1 shrink-0">
-          <span className="glass rounded-full px-3 py-1.5 text-[12px] font-bold truncate max-w-[70%]">
+          <span className="glass rounded-full px-3 py-1.5 text-[13.5px] font-bold truncate max-w-[70%]">
             {chapter.num}: {lang === 'hi' ? chapter.hiTitle : chapter.title}
           </span>
           <button
             type="button"
             onClick={() => setFocusMode(false)}
-            className="primary-btn rounded-full px-3.5 min-h-[36px] text-[12px] font-bold flex items-center gap-1.5"
+            className="primary-btn rounded-full px-3.5 min-h-[36px] text-[13.5px] font-bold flex items-center gap-1.5"
           >
             <Minimize2 className="w-3.5 h-3.5" />
             Exit Focus
@@ -500,7 +529,7 @@ export default function ChapterReader({
                 <button
                   key={t.id}
                   onClick={() => switchTab(i)}
-                  className="relative px-3.5 min-h-[36px] rounded-full text-[12px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="relative px-3.5 min-h-[36px] rounded-full text-[13.5px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                   style={{ color: active ? 'var(--text-main)' : 'var(--text-sub)' }}
                 >
                   {active && (
@@ -567,7 +596,7 @@ export default function ChapterReader({
                           key={p.id}
                           type="button"
                           onClick={() => setMobilePane(p.id)}
-                          className="glass-btn rounded-full px-3.5 py-1.5 text-[11.5px] font-bold"
+                          className="glass-btn rounded-full px-3.5 py-1.5 text-[12.5px] font-bold"
                           style={
                             mobilePane === p.id
                               ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
@@ -596,7 +625,7 @@ export default function ChapterReader({
                             <button
                               type="button"
                               onClick={() => setPdfChoice('notes')}
-                              className="glass-btn rounded-full px-3 py-1 text-[11.5px] font-bold"
+                              className="glass-btn rounded-full px-3 py-1 text-[12.5px] font-bold"
                               style={
                                 pdfChoice === 'notes' || !safeFormulaPdf
                                   ? {
@@ -613,7 +642,7 @@ export default function ChapterReader({
                             <button
                               type="button"
                               onClick={() => setPdfChoice('formula')}
-                              className="glass-btn rounded-full px-3 py-1 text-[11.5px] font-bold"
+                              className="glass-btn rounded-full px-3 py-1 text-[12.5px] font-bold"
                               style={
                                 pdfChoice === 'formula' || !safeNotesPdf
                                   ? {
@@ -631,7 +660,7 @@ export default function ChapterReader({
                           href={activeRawPdf}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-semibold flex items-center gap-1 shrink-0"
+                          className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-semibold flex items-center gap-1 shrink-0"
                         >
                           <ExternalLink className="w-3 h-3" />
                           Open
@@ -672,7 +701,7 @@ export default function ChapterReader({
                       <div className="font-bold text-[15px]">
                         {lang === 'hi' ? 'PDF नोट्स जल्द आएंगे' : 'PDF Notes Coming Soon'}
                       </div>
-                      <p className="text-[12.5px] max-w-xs" style={{ color: 'var(--text-sub)' }}>
+                      <p className="text-[14px] max-w-xs" style={{ color: 'var(--text-sub)' }}>
                         {lang === 'hi'
                           ? 'इस अध्याय का PDF नोट्स या फ़ॉर्मूला शीट यहाँ सीधा खुलेगा। तब तक सारांश और सूत्र पढ़ें!'
                           : 'Attach a Google Drive or NCERT PDF link in Admin Panel and it will open right here inside the app.'}
@@ -680,7 +709,7 @@ export default function ChapterReader({
                       <button
                         type="button"
                         onClick={handleDownloadAction}
-                        className="glass-btn rounded-full px-4 py-2 text-[12px] font-bold flex items-center gap-1.5"
+                        className="glass-btn rounded-full px-4 py-2 text-[13.5px] font-bold flex items-center gap-1.5"
                       >
                         <Download className="w-3.5 h-3.5" />
                         Save Summary Sheet
@@ -689,6 +718,84 @@ export default function ChapterReader({
                   </div>
                 </div>
               ))}
+
+            {/* FORMULA SHEET */}
+            {tab === 'formula' && (
+              <div className="scroll-pane flex-1">
+                <div className="max-w-5xl mx-auto space-y-4 pb-4">
+                  {safeFormulaPdf && (
+                    <div className="glass rounded-[24px] p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                        <div className="font-bold text-[16px]">
+                          {lang === 'hi' ? 'फ़ॉर्मूला शीट PDF' : 'Formula Sheet PDF'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={safeFormulaPdf}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="glass-btn rounded-full px-3.5 min-h-[38px] text-[14.5px] font-semibold flex items-center gap-1.5"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            {lang === 'hi' ? 'खोलें' : 'Open'}
+                          </a>
+                          <a
+                            href={toPdfDownloadUrl(safeFormulaPdf)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="primary-btn rounded-full px-3.5 min-h-[38px] text-[14.5px] font-bold flex items-center gap-1.5"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            {lang === 'hi' ? 'डाउनलोड' : 'Download'}
+                          </a>
+                        </div>
+                      </div>
+                      <iframe
+                        src={toPdfPreviewUrl(safeFormulaPdf)}
+                        title={`${chapter.title} formula sheet`}
+                        className="w-full h-[65dvh] rounded-[18px] border-0 bg-white"
+                      />
+                    </div>
+                  )}
+
+                  <div className="glass rounded-[24px] p-4 sm:p-5 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-bold text-[18px]">
+                        {lang === 'hi' ? 'मुख्य सूत्र (Key Formulas)' : 'Key Formulas'}
+                      </h3>
+                      <span
+                        className="text-[13.5px] font-bold px-2.5 py-1 rounded-full tabular-nums"
+                        style={{ background: 'var(--pill-active)', color: 'var(--accent-1)' }}
+                      >
+                        {chapter.formulas.length} {lang === 'hi' ? 'सूत्र' : 'formulas'}
+                      </span>
+                    </div>
+                    {chapter.formulas.length === 0 ? (
+                      <div className="py-6 text-center text-[15px]" style={{ color: 'var(--text-sub)' }}>
+                        {lang === 'hi'
+                          ? 'इस चैप्टर के लिए फ़ॉर्मूला शीट जल्द जोड़ी जाएगी।'
+                          : 'Formula sheet for this chapter will be added soon.'}
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {chapter.formulas.map((f, idx) => (
+                          <div
+                            key={`${idx}-${f.slice(0, 12)}`}
+                            className="rounded-2xl px-4 py-3 text-[15.5px] leading-relaxed font-medium"
+                            style={{
+                              background: 'var(--glass-soft)',
+                              border: '1px solid var(--glass-border)',
+                            }}
+                          >
+                            <MathText text={f} />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* VIDEO */}
             {tab === 'video' && (
@@ -720,18 +827,18 @@ export default function ChapterReader({
                         <Play className="w-7 h-7 ml-1" />
                       </button>
                       <div className="font-bold text-[15px] mt-3">{chapter.videoTitle}</div>
-                      <div className="text-[12.5px] mt-1" style={{ color: 'var(--text-sub)' }}>
+                      <div className="text-[14px] mt-1" style={{ color: 'var(--text-sub)' }}>
                         Video lecture coming soon.
                       </div>
                     </div>
                   )}
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[12.5px] font-medium" style={{ color: 'var(--text-sub)' }}>
+                    <span className="text-[14px] font-medium" style={{ color: 'var(--text-sub)' }}>
                       {chapter.videoTitle}
                     </span>
                     <button
                       onClick={onMarkVideo}
-                      className="primary-btn rounded-full px-4 min-h-[40px] text-[12px] font-bold"
+                      className="primary-btn rounded-full px-4 min-h-[40px] text-[13.5px] font-bold"
                     >
                       {videoDone ? '✓ Watched' : 'Complete (+25 XP)'}
                     </button>
@@ -753,7 +860,7 @@ export default function ChapterReader({
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="font-bold text-[15px] truncate">{chapter.audioTitle}</div>
-                      <div className="text-[12px]" style={{ color: 'var(--text-sub)' }}>
+                      <div className="text-[13.5px]" style={{ color: 'var(--text-sub)' }}>
                         {chapter.audioLength} · Speed Control Revision Audio
                       </div>
                     </div>
@@ -786,7 +893,7 @@ export default function ChapterReader({
                       className="w-full accent-sky-500"
                     />
                     <div
-                      className="flex justify-between text-[11px] font-mono"
+                      className="flex justify-between text-[12px] font-mono"
                       style={{ color: 'var(--text-dim)' }}
                     >
                       <span>{Math.round(progress)}%</span>
@@ -797,14 +904,14 @@ export default function ChapterReader({
                     <div className="flex items-center gap-2">
                       <button
                         onClick={toggleAudio}
-                        className="primary-btn rounded-full px-5 min-h-[42px] text-[12.5px] font-bold flex items-center gap-1.5"
+                        className="primary-btn rounded-full px-5 min-h-[42px] text-[14px] font-bold flex items-center gap-1.5"
                       >
                         {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                         <span>{playing ? 'Pause' : 'Play'}</span>
                       </button>
                       <button
                         onClick={cycleSpeed}
-                        className="glass-btn rounded-full px-3 min-h-[42px] text-[12px] font-mono font-bold"
+                        className="glass-btn rounded-full px-3 min-h-[42px] text-[13.5px] font-mono font-bold"
                       >
                         {speed}x
                       </button>
@@ -817,14 +924,14 @@ export default function ChapterReader({
                             onSaveOffline();
                             onToast('Audio cached for offline revision!');
                           }}
-                          className="glass-btn rounded-full px-3 min-h-[42px] text-[12px] font-semibold"
+                          className="glass-btn rounded-full px-3 min-h-[42px] text-[13.5px] font-semibold"
                         >
                           Cache Audio
                         </button>
                       )}
                       <button
                         onClick={onMarkAudio}
-                        className="glass-btn rounded-full px-3.5 min-h-[42px] text-[12px] font-bold"
+                        className="glass-btn rounded-full px-3.5 min-h-[42px] text-[13.5px] font-bold"
                       >
                         {audioDone ? '✓ Listened' : 'Finish (+20 XP)'}
                       </button>
@@ -840,7 +947,7 @@ export default function ChapterReader({
                 <div className="max-w-4xl mx-auto space-y-3 pb-4">
                   {mcqs.length === 0 ? (
                     <div
-                      className="glass rounded-[22px] p-6 text-center text-[13px]"
+                      className="glass rounded-[22px] p-6 text-center text-[14.5px]"
                       style={{ color: 'var(--text-sub)' }}
                     >
                       No MCQs yet for this chapter. New practice questions will appear here soon!
@@ -862,7 +969,7 @@ export default function ChapterReader({
                             </div>
                             {m.tag && m.tag !== 'Standard' && (
                               <span
-                                className="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
+                                className="px-2 py-0.5 rounded-full text-[12px] font-bold shrink-0"
                                 style={{ background: 'rgba(245,158,11,0.18)', color: 'var(--accent-3)' }}
                               >
                                 {m.tag}
@@ -911,7 +1018,7 @@ export default function ChapterReader({
                                     setAnswers((prev) => ({ ...prev, [m.id]: oi }));
                                     onAnswerMcq(m, oi === m.correctIndex);
                                   }}
-                                  className="glass-btn rounded-xl px-3 py-2.5 text-left text-[12.5px] font-medium disabled:opacity-60"
+                                  className="glass-btn rounded-xl px-3 py-2.5 text-left text-[14px] font-medium disabled:opacity-60"
                                   style={style}
                                 >
                                   {String.fromCharCode(65 + oi)}. {opt}
@@ -921,7 +1028,7 @@ export default function ChapterReader({
                           </div>
                           {answered && (
                             <div
-                              className="flex flex-wrap items-center justify-between gap-2 text-[12px] pt-1"
+                              className="flex flex-wrap items-center justify-between gap-2 text-[13.5px] pt-1"
                               style={{ color: 'var(--text-sub)' }}
                             >
                               <span>
@@ -931,7 +1038,7 @@ export default function ChapterReader({
                               {onReportQuestion && (
                                 <button
                                   onClick={() => onReportQuestion(m)}
-                                  className="text-[11px] font-semibold underline opacity-75 hover:opacity-100"
+                                  className="text-[12px] font-semibold underline opacity-75 hover:opacity-100"
                                 >
                                   Report question
                                 </button>
@@ -956,7 +1063,7 @@ export default function ChapterReader({
             type="button"
             disabled={!prevChapter || !onSelectChapter}
             onClick={() => prevChapter && onSelectChapter?.(prevChapter.id)}
-            className="glass-btn rounded-full px-3 min-h-[38px] text-[12px] font-bold flex items-center gap-1 disabled:opacity-40"
+            className="glass-btn rounded-full px-3 min-h-[38px] text-[13.5px] font-bold flex items-center gap-1 disabled:opacity-40"
           >
             <ChevronLeft className="w-4 h-4" />
             <span className="hidden sm:inline">{lang === 'hi' ? 'पिछला' : 'Prev'}</span>
@@ -971,7 +1078,7 @@ export default function ChapterReader({
               ].map((step) => (
                 <span
                   key={step.label}
-                  className="px-2 py-0.5 rounded-full text-[10.5px] font-bold"
+                  className="px-2 py-0.5 rounded-full text-[12px] font-bold"
                   style={{
                     background: step.done ? 'rgba(16,185,129,0.2)' : 'var(--glass-soft)',
                     color: step.done ? 'var(--accent-2)' : 'var(--text-dim)',
@@ -986,7 +1093,7 @@ export default function ChapterReader({
               <button
                 type="button"
                 onClick={onMarkNote}
-                className="primary-btn rounded-full px-4 min-h-[38px] text-[12px] font-bold"
+                className="primary-btn rounded-full px-4 min-h-[38px] text-[13.5px] font-bold"
               >
                 {noteDone ? '✓ Completed' : 'Mark Read (+15 XP)'}
               </button>
@@ -997,7 +1104,7 @@ export default function ChapterReader({
             type="button"
             disabled={!nextChapter || !onSelectChapter}
             onClick={() => nextChapter && onSelectChapter?.(nextChapter.id)}
-            className="glass-btn rounded-full px-3 min-h-[38px] text-[12px] font-bold flex items-center gap-1 disabled:opacity-40"
+            className="glass-btn rounded-full px-3 min-h-[38px] text-[13.5px] font-bold flex items-center gap-1 disabled:opacity-40"
           >
             <span className="hidden sm:inline">{lang === 'hi' ? 'अगला' : 'Next'}</span>
             <ChevronRight className="w-4 h-4" />

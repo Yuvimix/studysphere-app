@@ -554,8 +554,11 @@ export const DEFAULT_DATA: AppData = {
     },
   ],
   countdowns: [
-    { id: 'jee', label: 'JEE Main Session', targetDate: '2027-01-24' },
-    { id: 'boards', label: 'Board Exams (CBSE / UP)', targetDate: '2027-02-18' },
+    { id: 'cbse-10', label: 'CBSE Class 10 Boards', targetDate: '2027-02-15' },
+    { id: 'cbse-12', label: 'CBSE Class 12 Boards', targetDate: '2027-02-18' },
+    { id: 'up-10', label: 'UP Board Class 10', targetDate: '2027-02-22' },
+    { id: 'up-12', label: 'UP Board Class 12', targetDate: '2027-02-24' },
+    { id: 'jee', label: 'JEE Main', targetDate: '2027-01-24' },
     { id: 'neet', label: 'NEET UG', targetDate: '2027-05-02' },
   ],
   bugs: [],

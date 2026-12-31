@@ -46,11 +46,102 @@ export function getExamsForTrack(cls: string, stream?: string): readonly string[
   return EXAMS;
 }
 
-export function formatShortTrack(cls: string, board: string, stream?: string): string {
+export const DEFAULT_EXAM_COUNTDOWNS: ExamCountdown[] = [
+  { id: 'cbse-10', label: 'CBSE Class 10 Boards', targetDate: '2027-02-15' },
+  { id: 'cbse-12', label: 'CBSE Class 12 Boards', targetDate: '2027-02-18' },
+  { id: 'up-10', label: 'UP Board Class 10', targetDate: '2027-02-22' },
+  { id: 'up-12', label: 'UP Board Class 12', targetDate: '2027-02-24' },
+  { id: 'jee', label: 'JEE Main', targetDate: '2027-01-24' },
+  { id: 'neet', label: 'NEET UG', targetDate: '2027-05-02' },
+];
+
+export interface StudentTrackOption {
+  id: 'cbse-board' | 'up-board' | 'jee' | 'neet';
+  label: string;
+  hiLabel: string;
+  board: string;
+  exam: string;
+  lockedStream?: string;
+}
+
+export function getTrackOptionsForClass(cls: string): StudentTrackOption[] {
+  if (cls === 'Class 9' || cls === 'Class 10') {
+    return [
+      { id: 'cbse-board', label: 'CBSE Board', hiLabel: 'CBSE बोर्ड', board: 'CBSE', exam: 'Boards' },
+      { id: 'up-board', label: 'UP Board', hiLabel: 'UP बोर्ड', board: 'UP Board', exam: 'Boards' },
+    ];
+  }
+  if (cls === 'Dropper') {
+    return [
+      {
+        id: 'jee',
+        label: 'JEE (PCM)',
+        hiLabel: 'JEE (PCM)',
+        board: 'CBSE',
+        exam: 'JEE',
+        lockedStream: 'PCM',
+      },
+      {
+        id: 'neet',
+        label: 'NEET (PCB)',
+        hiLabel: 'NEET (PCB)',
+        board: 'CBSE',
+        exam: 'NEET',
+        lockedStream: 'PCB',
+      },
+    ];
+  }
+  return [
+    { id: 'cbse-board', label: 'CBSE Board', hiLabel: 'CBSE बोर्ड', board: 'CBSE', exam: 'Boards' },
+    { id: 'up-board', label: 'UP Board', hiLabel: 'UP बोर्ड', board: 'UP Board', exam: 'Boards' },
+    { id: 'jee', label: 'JEE (PCM)', hiLabel: 'JEE (PCM)', board: 'CBSE', exam: 'JEE', lockedStream: 'PCM' },
+    {
+      id: 'neet',
+      label: 'NEET (PCB)',
+      hiLabel: 'NEET (PCB)',
+      board: 'CBSE',
+      exam: 'NEET',
+      lockedStream: 'PCB',
+    },
+  ];
+}
+
+export function resolveActiveTrackId(cls: string, board: string, exam: string): StudentTrackOption['id'] {
+  if (exam === 'JEE') return 'jee';
+  if (exam === 'NEET') return 'neet';
+  if (cls === 'Dropper') return board === 'UP Board' ? 'jee' : 'jee';
+  return board === 'UP Board' ? 'up-board' : 'cbse-board';
+}
+
+export function mergeDefaultCountdowns(existing: ExamCountdown[]): ExamCountdown[] {
+  const byId = new Map<string, ExamCountdown>();
+  for (const cd of existing) byId.set(cd.id, cd);
+  const legacyBoards = byId.get('boards');
+  return DEFAULT_EXAM_COUNTDOWNS.map((def) => {
+    const found = byId.get(def.id);
+    if (found) return { ...def, ...found };
+    if (legacyBoards && def.id.startsWith('cbse-')) {
+      return { ...def, targetDate: legacyBoards.targetDate };
+    }
+    return def;
+  });
+}
+
+export function formatShortTrack(cls: string, board: string, stream?: string, exam?: string): string {
   const shortCls =
-    cls === 'Dropper' ? 'Drop' : cls.replace('Class ', '') + (cls.startsWith('Class ') ? 'th' : '');
+    cls === 'Dropper' ? 'Dropper' : cls.replace('Class ', '') + (cls.startsWith('Class ') ? 'th' : '');
+  if (exam === 'JEE') return `${shortCls} · JEE`;
+  if (exam === 'NEET') return `${shortCls} · NEET`;
   const shortBoard = board === 'UP Board' ? 'UP' : board;
   const parts = [shortCls, shortBoard];
+  if (isSeniorClass(cls) && stream) parts.push(stream);
+  return parts.join(' · ');
+}
+
+export function formatStudentTrack(cls: string, board: string, stream?: string, exam?: string): string {
+  if (exam === 'JEE') return `${cls} · JEE (PCM)`;
+  if (exam === 'NEET') return `${cls} · NEET (PCB)`;
+  const parts = [cls, board];
   if (isSeniorClass(cls) && stream) parts.push(stream);
   return parts.join(' · ');
 }
@@ -112,15 +203,14 @@ export function subjectMatchesTrack(
   stream?: string,
   exam?: string,
 ): boolean {
-  if (s.boards && s.boards.length > 0 && !s.boards.includes(board)) return false;
-  if (s.classes && s.classes.length > 0 && !s.classes.includes(cls)) return false;
-
   if (isSeniorClass(cls)) {
     if (exam === 'JEE') return ['phy', 'chem', 'math'].includes(s.id);
     if (exam === 'NEET') return ['phy', 'chem', 'bio'].includes(s.id);
-    if (stream && s.streams && s.streams.length > 0 && !s.streams.includes(stream)) {
-      return false;
-    }
+  }
+  if (s.boards && s.boards.length > 0 && !s.boards.includes(board)) return false;
+  if (s.classes && s.classes.length > 0 && !s.classes.includes(cls)) return false;
+  if (isSeniorClass(cls) && stream && s.streams && s.streams.length > 0 && !s.streams.includes(stream)) {
+    return false;
   }
   return true;
 }
@@ -133,38 +223,69 @@ export function chapterMatchesTrack(
   exam?: string,
 ): boolean {
   if (ch.published === false) return false;
-  const boardOk = !ch.board || ch.board === 'All' || ch.board === board;
-  const classOk = !ch.classLevel || ch.classLevel === 'All' || ch.classLevel === cls;
-  if (!boardOk || !classOk) return false;
-  if (isSeniorClass(cls) && stream && ch.stream && ch.stream !== stream && ch.stream !== 'All') {
-    if (ch.stream === 'PCMB' && (stream === 'PCM' || stream === 'PCB')) return true;
+  const isCompetitive = isSeniorClass(cls) && (exam === 'JEE' || exam === 'NEET');
+
+  // Strict exam isolation: Board students never get JEE/NEET; JEE never gets Boards/NEET; NEET never gets Boards/JEE
+  const chExam = ch.examFocus || 'Boards';
+  if (exam === 'JEE') {
+    if (chExam !== 'JEE' && chExam !== 'All') return false;
+  } else if (exam === 'NEET') {
+    if (chExam !== 'NEET' && chExam !== 'All') return false;
+  } else if (chExam === 'JEE' || chExam === 'NEET') {
     return false;
   }
+
+  // Class match (Droppers cover Class 11 + Class 12 syllabus)
+  const classOk =
+    cls === 'Dropper'
+      ? !ch.classLevel ||
+        ch.classLevel === 'All' ||
+        ch.classLevel === 'Dropper' ||
+        ch.classLevel === 'Class 11' ||
+        ch.classLevel === 'Class 12'
+      : !ch.classLevel || ch.classLevel === 'All' || ch.classLevel === cls;
+  if (!classOk) return false;
+
+  // Board match (strict for Board tracks; national competitive exams allow CBSE/All)
+  if (!isCompetitive) {
+    const boardOk = !ch.board || ch.board === 'All' || ch.board === board;
+    if (!boardOk) return false;
+  } else if (ch.board && ch.board !== 'All' && ch.board !== 'CBSE' && ch.board !== board) {
+    return false;
+  }
+
+  // Stream match for Class 11/12/Dropper
   if (
-    exam &&
-    exam !== 'Boards' &&
-    exam !== 'CUET' &&
-    ch.examFocus &&
-    ch.examFocus !== 'Boards' &&
-    ch.examFocus !== 'All' &&
-    ch.examFocus !== exam
+    isSeniorClass(cls) &&
+    !isCompetitive &&
+    stream &&
+    ch.stream &&
+    ch.stream !== stream &&
+    ch.stream !== 'All'
   ) {
+    if (ch.stream === 'PCMB' && (stream === 'PCM' || stream === 'PCB')) return true;
     return false;
   }
   return true;
 }
 
+export function getMatchingCountdownId(cls: string, board: string, exam?: string): string {
+  if (exam === 'JEE') return 'jee';
+  if (exam === 'NEET') return 'neet';
+  if (cls === 'Class 9' || cls === 'Class 10') {
+    return board === 'UP Board' ? 'up-10' : 'cbse-10';
+  }
+  return board === 'UP Board' ? 'up-12' : 'cbse-12';
+}
+
 export function countdownMatchesTrack(
   cd: ExamCountdown,
   cls: string,
-  stream?: string,
+  boardOrStream?: string,
   exam?: string,
 ): boolean {
-  if (cd.id === 'boards') return true;
-  if (!isSeniorClass(cls)) return false;
-  if (cd.id === 'jee') return exam === 'JEE' || stream === 'PCM' || stream === 'PCMB';
-  if (cd.id === 'neet') return exam === 'NEET' || stream === 'PCB' || stream === 'PCMB';
-  return true;
+  const board = boardOrStream === 'UP Board' || boardOrStream === 'CBSE' ? boardOrStream : 'CBSE';
+  return cd.id === getMatchingCountdownId(cls, board, exam);
 }
 
 export function getLevelInfo(xp: number) {
@@ -473,4 +594,62 @@ export function downloadTextFile(filename: string, content: string, mime = 'text
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+function csvCell(val: string | number | boolean | undefined): string {
+  const s = String(val ?? '');
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+export function exportChaptersCsv(chapters: Chapter[], subjects: Subject[], mcqs: McqItem[]): string {
+  const subjMap = new Map(subjects.map((s) => [s.id, s.name]));
+  const mcqCountMap = new Map<string, number>();
+  for (const m of mcqs) {
+    if (m.chapterId && m.published !== false) {
+      mcqCountMap.set(m.chapterId, (mcqCountMap.get(m.chapterId) || 0) + 1);
+    }
+  }
+  const header = [
+    'id',
+    'subject',
+    'class',
+    'board',
+    'stream',
+    'exam',
+    'num',
+    'title',
+    'hi_title',
+    'published',
+    'has_pdf',
+    'has_formula_pdf',
+    'has_video',
+    'has_audio',
+    'mcq_count',
+    'pdf_url',
+    'formula_pdf_url',
+    'video_url',
+  ].join(',');
+  const rows = chapters.map((c) =>
+    [
+      csvCell(c.id),
+      csvCell(subjMap.get(c.subjectId) || c.subjectId),
+      csvCell(c.classLevel),
+      csvCell(c.board),
+      csvCell(c.stream || ''),
+      csvCell(c.examFocus),
+      csvCell(c.num),
+      csvCell(c.title),
+      csvCell(c.hiTitle),
+      csvCell(c.published !== false ? 'published' : 'draft'),
+      csvCell(Boolean(c.pdfUrl)),
+      csvCell(Boolean(c.formulaPdfUrl)),
+      csvCell(Boolean(c.videoUrl)),
+      csvCell(Boolean(c.audioUrl)),
+      csvCell(mcqCountMap.get(c.id) || 0),
+      csvCell(c.pdfUrl),
+      csvCell(c.formulaPdfUrl || ''),
+      csvCell(c.videoUrl),
+    ].join(','),
+  );
+  return [header, ...rows].join('\n');
 }

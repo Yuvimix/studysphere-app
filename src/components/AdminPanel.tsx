@@ -22,6 +22,7 @@ import {
   SAMPLE_MCQ_CSV,
   STREAMS,
   downloadTextFile,
+  exportChaptersCsv,
   getExamsForTrack,
   getStreamsForClass,
   getSubjectsForAdminTarget,
@@ -180,8 +181,6 @@ export default function AdminPanel({
   // Notifications & Countdowns
   const [notifTitle, setNotifTitle] = useState('');
   const [notifBody, setNotifBody] = useState('');
-  const [cdId, setCdId] = useState(data.countdowns[0]?.id || 'jee');
-  const [cdDate, setCdDate] = useState(data.countdowns[0]?.targetDate || '2027-01-24');
 
   // Settings (Notice banner, Recommended books, Pro banner, Telegram)
   const [bannerEnabled, setBannerEnabled] = useState(data.settings.bannerEnabled);
@@ -599,14 +598,14 @@ export default function AdminPanel({
         <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={onBack}
-            className="glass-btn rounded-full px-3 min-h-[40px] text-[12.5px] font-bold flex items-center gap-1 shrink-0"
+            className="glass-btn rounded-full px-3 min-h-[40px] text-[14px] font-bold flex items-center gap-1 shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
             Back
           </button>
           <div className="min-w-0">
             <div className="font-bold text-[15px] truncate">Admin Panel</div>
-            <div className="text-[11.5px] truncate" style={{ color: 'var(--text-dim)' }}>
+            <div className="text-[12.5px] truncate" style={{ color: 'var(--text-dim)' }}>
               Content, quizzes &amp; students
             </div>
           </div>
@@ -622,14 +621,14 @@ export default function AdminPanel({
             />
             <button
               onClick={() => backupFileRef.current?.click()}
-              className="glass-btn rounded-full px-3 min-h-[38px] text-[11.5px] font-bold hidden sm:flex items-center gap-1"
+              className="glass-btn rounded-full px-3 min-h-[38px] text-[12.5px] font-bold hidden sm:flex items-center gap-1"
             >
               <Upload className="w-3.5 h-3.5" />
               Restore
             </button>
             <button
               onClick={onExportBackup}
-              className="glass-btn rounded-full px-3 min-h-[38px] text-[11.5px] font-bold flex items-center gap-1.5"
+              className="glass-btn rounded-full px-3 min-h-[38px] text-[12.5px] font-bold flex items-center gap-1.5"
             >
               <Download className="w-3.5 h-3.5" />
               Backup
@@ -642,17 +641,14 @@ export default function AdminPanel({
         <div className="glass rounded-[24px] p-8 max-w-md mx-auto mt-12 text-center space-y-4">
           <div className="text-3xl">🔒</div>
           <div className="font-bold text-[17px]">Admin Access Restricted</div>
-          <div className="text-[13px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
+          <div className="text-[14.5px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
             Please sign in with the authorized admin account to manage study material, MCQs, and settings.
           </div>
           <div className="flex items-center justify-center gap-2.5 pt-1">
-            <button onClick={onBack} className="glass-btn rounded-full px-4 py-2 text-[12.5px] font-bold">
+            <button onClick={onBack} className="glass-btn rounded-full px-4 py-2 text-[14px] font-bold">
               Go Back
             </button>
-            <button
-              onClick={onOpenAuth}
-              className="primary-btn rounded-full px-5 py-2 text-[12.5px] font-bold"
-            >
+            <button onClick={onOpenAuth} className="primary-btn rounded-full px-5 py-2 text-[14px] font-bold">
               Sign In
             </button>
           </div>
@@ -668,7 +664,7 @@ export default function AdminPanel({
                 <button
                   key={t.id}
                   onClick={() => setAdminTab(t.id)}
-                  className="glass-btn rounded-full px-3.5 min-h-[38px] text-[12px] font-bold flex items-center gap-1.5 shrink-0"
+                  className="glass-btn rounded-full px-3.5 min-h-[38px] text-[13.5px] font-bold flex items-center gap-1.5 shrink-0"
                   style={
                     active
                       ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
@@ -688,11 +684,11 @@ export default function AdminPanel({
               {(adminTab === 'content' || adminTab === 'mcqs' || adminTab === 'flashcards') && (
                 <div className="glass sticky top-0 z-10 rounded-[22px] p-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 font-bold text-[12.5px]">
+                    <div className="flex items-center gap-1.5 font-bold text-[14px]">
                       <Filter className="w-3.5 h-3.5" style={{ color: 'var(--accent-1)' }} />
                       Filter &amp; Auto-Prefill
                       <span
-                        className="ml-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold"
+                        className="ml-1 px-2 py-0.5 rounded-full text-[12px] font-bold"
                         style={{ background: 'var(--pill-active)', color: 'var(--accent-1)' }}
                       >
                         {adminTab === 'content'
@@ -705,7 +701,7 @@ export default function AdminPanel({
                     <button
                       type="button"
                       onClick={resetFilters}
-                      className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold flex items-center gap-1"
+                      className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-bold flex items-center gap-1"
                     >
                       <RotateCcw className="w-3 h-3" />
                       Reset Filters
@@ -717,7 +713,7 @@ export default function AdminPanel({
                       aria-label="Filter Board"
                       value={board}
                       onChange={(e) => setBoard(e.target.value)}
-                      className="glass-input rounded-xl px-2.5 py-2 text-[12px]"
+                      className="glass-input rounded-xl px-2.5 py-2 text-[13.5px]"
                     >
                       <option value="All">Board: All</option>
                       {BOARDS.map((b) => (
@@ -730,7 +726,7 @@ export default function AdminPanel({
                       aria-label="Filter Class"
                       value={classLevel}
                       onChange={(e) => setClassLevel(e.target.value)}
-                      className="glass-input rounded-xl px-2.5 py-2 text-[12px]"
+                      className="glass-input rounded-xl px-2.5 py-2 text-[13.5px]"
                     >
                       <option value="All">Class: All</option>
                       {CLASSES.map((c) => (
@@ -744,7 +740,7 @@ export default function AdminPanel({
                         aria-label="Filter Stream"
                         value={stream}
                         onChange={(e) => setStream(e.target.value)}
-                        className="glass-input rounded-xl px-2.5 py-2 text-[12px]"
+                        className="glass-input rounded-xl px-2.5 py-2 text-[13.5px]"
                       >
                         <option value="All">Stream: All</option>
                         {availableStreams.map((st) => (
@@ -758,7 +754,7 @@ export default function AdminPanel({
                       aria-label="Filter Exam"
                       value={examFocus}
                       onChange={(e) => setExamFocus(e.target.value)}
-                      className="glass-input rounded-xl px-2.5 py-2 text-[12px]"
+                      className="glass-input rounded-xl px-2.5 py-2 text-[13.5px]"
                     >
                       <option value="All">Exam: All</option>
                       {availableExams.map((ex) => (
@@ -774,7 +770,7 @@ export default function AdminPanel({
                         setSubjectId(e.target.value);
                         setChapterId('');
                       }}
-                      className="glass-input rounded-xl px-2.5 py-2 text-[12px]"
+                      className="glass-input rounded-xl px-2.5 py-2 text-[13.5px]"
                     >
                       <option value="All">Subject: All ({cascadingSubjects.length})</option>
                       {cascadingSubjects.map((s) => (
@@ -787,7 +783,7 @@ export default function AdminPanel({
                       aria-label="Filter Tag"
                       value={tag}
                       onChange={(e) => setTag(e.target.value as ContentTag | 'All')}
-                      className="glass-input rounded-xl px-2.5 py-2 text-[12px]"
+                      className="glass-input rounded-xl px-2.5 py-2 text-[13.5px]"
                     >
                       <option value="All">Tag: All</option>
                       {CONTENT_TAGS.map((tg) => (
@@ -808,7 +804,7 @@ export default function AdminPanel({
                         value={adminSearch}
                         onChange={(e) => setAdminSearch(e.target.value)}
                         placeholder="Search chapters, MCQs, or flashcards..."
-                        className="glass-input w-full rounded-xl pl-8 pr-3 py-1.5 text-[12px]"
+                        className="glass-input w-full rounded-xl pl-8 pr-3 py-1.5 text-[13.5px]"
                       />
                     </div>
                     {adminTab !== 'flashcards' && (
@@ -818,7 +814,7 @@ export default function AdminPanel({
                             key={st}
                             type="button"
                             onClick={() => setStatusFilter(st)}
-                            className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold capitalize"
+                            className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-bold capitalize"
                             style={
                               statusFilter === st
                                 ? {
@@ -833,7 +829,7 @@ export default function AdminPanel({
                         ))}
                       </div>
                     )}
-                    <span className="text-[11px] font-medium" style={{ color: 'var(--text-dim)' }}>
+                    <span className="text-[12px] font-medium" style={{ color: 'var(--text-dim)' }}>
                       New saves to: <b>{targetBoard}</b> · <b>{targetClass}</b>
                       {targetStream ? ` · ${targetStream}` : ''} ·{' '}
                       <b>{data.subjects.find((s) => s.id === targetSubjectId)?.name || targetSubjectId}</b>
@@ -853,7 +849,7 @@ export default function AdminPanel({
                     {onRefreshStats && (
                       <button
                         onClick={onRefreshStats}
-                        className="glass-btn rounded-full px-3 py-1.5 text-[11.5px] font-bold flex items-center gap-1"
+                        className="glass-btn rounded-full px-3 py-1.5 text-[12.5px] font-bold flex items-center gap-1"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                         Refresh
@@ -894,7 +890,7 @@ export default function AdminPanel({
                         <div className="text-lg font-extrabold" style={{ color: 'var(--accent-1)' }}>
                           {s.val}
                         </div>
-                        <div className="text-[11px] font-semibold" style={{ color: 'var(--text-dim)' }}>
+                        <div className="text-[12px] font-semibold" style={{ color: 'var(--text-dim)' }}>
                           {s.label}
                         </div>
                       </div>
@@ -902,7 +898,7 @@ export default function AdminPanel({
                   </div>
 
                   {adminStats && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1 text-[11.5px]">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1 text-[12.5px]">
                       {[
                         { title: 'By Class', map: adminStats.by_class },
                         { title: 'By Board', map: adminStats.by_board },
@@ -915,7 +911,7 @@ export default function AdminPanel({
                           style={{ background: 'var(--glass-soft)', border: '1px solid var(--glass-border)' }}
                         >
                           <div
-                            className="font-bold text-[10.5px] uppercase"
+                            className="font-bold text-[12px] uppercase"
                             style={{ color: 'var(--text-dim)' }}
                           >
                             {grp.title}
@@ -941,7 +937,7 @@ export default function AdminPanel({
                   )}
 
                   {isLiveSupabase && !adminStats && (
-                    <div className="text-[12px]" style={{ color: 'var(--text-dim)' }}>
+                    <div className="text-[13.5px]" style={{ color: 'var(--text-dim)' }}>
                       Run <code>part1_tables.sql</code> → <code>part4_seed_subjects.sql</code> in Supabase SQL
                       Editor to enable live user stats.
                     </div>
@@ -964,16 +960,16 @@ export default function AdminPanel({
                           value={newSubjName}
                           onChange={(e) => setNewSubjName(e.target.value)}
                           placeholder="Name (e.g. Biology)"
-                          className="glass-input rounded-xl px-3 py-2 text-[12.5px]"
+                          className="glass-input rounded-xl px-3 py-2 text-[14px]"
                         />
                         <input
                           value={newSubjHi}
                           onChange={(e) => setNewSubjHi(e.target.value)}
                           placeholder="Hindi Name"
-                          className="glass-input rounded-xl px-3 py-2 text-[12.5px]"
+                          className="glass-input rounded-xl px-3 py-2 text-[14px]"
                         />
                       </div>
-                      <div className="text-[11px] font-bold" style={{ color: 'var(--text-dim)' }}>
+                      <div className="text-[12px] font-bold" style={{ color: 'var(--text-dim)' }}>
                         Boards:
                       </div>
                       <div className="flex flex-wrap gap-1.5">
@@ -982,7 +978,7 @@ export default function AdminPanel({
                             type="button"
                             key={b}
                             onClick={() => toggleArr(newSubjBoards, b, setNewSubjBoards)}
-                            className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                            className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-semibold"
                             style={
                               newSubjBoards.includes(b)
                                 ? { background: 'var(--pill-active)', borderColor: 'var(--accent-1)' }
@@ -993,7 +989,7 @@ export default function AdminPanel({
                           </button>
                         ))}
                       </div>
-                      <div className="text-[11px] font-bold" style={{ color: 'var(--text-dim)' }}>
+                      <div className="text-[12px] font-bold" style={{ color: 'var(--text-dim)' }}>
                         Classes:
                       </div>
                       <div className="flex flex-wrap gap-1.5">
@@ -1002,7 +998,7 @@ export default function AdminPanel({
                             type="button"
                             key={c}
                             onClick={() => toggleArr(newSubjClasses, c, setNewSubjClasses)}
-                            className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                            className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-semibold"
                             style={
                               newSubjClasses.includes(c)
                                 ? { background: 'var(--pill-active)', borderColor: 'var(--accent-1)' }
@@ -1013,7 +1009,7 @@ export default function AdminPanel({
                           </button>
                         ))}
                       </div>
-                      <div className="text-[11px] font-bold" style={{ color: 'var(--text-dim)' }}>
+                      <div className="text-[12px] font-bold" style={{ color: 'var(--text-dim)' }}>
                         Streams (for 11–12):
                       </div>
                       <div className="flex flex-wrap gap-1.5">
@@ -1022,7 +1018,7 @@ export default function AdminPanel({
                             type="button"
                             key={st}
                             onClick={() => toggleArr(newSubjStreams, st, setNewSubjStreams)}
-                            className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                            className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-semibold"
                             style={
                               newSubjStreams.includes(st)
                                 ? { background: 'var(--pill-active)', borderColor: 'var(--accent-1)' }
@@ -1036,7 +1032,7 @@ export default function AdminPanel({
                       <div className="flex gap-2">
                         <button
                           type="submit"
-                          className="primary-btn rounded-full px-4 py-2 text-[12px] font-bold"
+                          className="primary-btn rounded-full px-4 py-2 text-[13.5px] font-bold"
                         >
                           {editingSubjId ? 'Save Subject' : 'Add Subject'}
                         </button>
@@ -1048,7 +1044,7 @@ export default function AdminPanel({
                               setNewSubjName('');
                               setNewSubjHi('');
                             }}
-                            className="glass-btn rounded-full px-3 py-2 text-[12px] font-semibold"
+                            className="glass-btn rounded-full px-3 py-2 text-[13.5px] font-semibold"
                           >
                             Cancel
                           </button>
@@ -1061,14 +1057,14 @@ export default function AdminPanel({
                       style={{ borderColor: 'var(--glass-border)' }}
                     >
                       {cascadingSubjects.length === 0 ? (
-                        <div className="text-[12px] py-3 text-center" style={{ color: 'var(--text-dim)' }}>
+                        <div className="text-[13.5px] py-3 text-center" style={{ color: 'var(--text-dim)' }}>
                           No subjects match current filter. Click Reset Filters.
                         </div>
                       ) : (
                         cascadingSubjects.map((s) => (
                           <div
                             key={s.id}
-                            className="flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[12px]"
+                            className="flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[13.5px]"
                             style={{ background: 'var(--glass-soft)' }}
                           >
                             <span className="truncate font-semibold">
@@ -1121,7 +1117,7 @@ export default function AdminPanel({
                             <button
                               type="button"
                               onClick={handleSeedSyllabusDrafts}
-                              className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold flex items-center gap-1"
+                              className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-bold flex items-center gap-1"
                               style={{ color: 'var(--accent-1)' }}
                             >
                               <Sparkles className="w-3 h-3" />
@@ -1131,7 +1127,7 @@ export default function AdminPanel({
                           <button
                             type="button"
                             onClick={() => setChPublished((p) => !p)}
-                            className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold flex items-center gap-1"
+                            className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-bold flex items-center gap-1"
                           >
                             {chPublished ? (
                               <Eye className="w-3.5 h-3.5" />
@@ -1155,7 +1151,7 @@ export default function AdminPanel({
                             setChTitle(preset.title);
                             setChHiTitle(preset.hiTitle);
                           }}
-                          className="glass-input w-full rounded-xl px-3 py-2 text-[12px] font-semibold"
+                          className="glass-input w-full rounded-xl px-3 py-2 text-[13.5px] font-semibold"
                         >
                           <option value="">
                             Pick NCERT chapter ({targetClass} ·{' '}
@@ -1174,70 +1170,81 @@ export default function AdminPanel({
                           value={chNum}
                           onChange={(e) => setChNum(e.target.value)}
                           placeholder="Ch 1"
-                          className="glass-input rounded-xl px-3 py-2 text-[12.5px]"
+                          className="glass-input rounded-xl px-3 py-2 text-[14px]"
                         />
                         <input
                           required
                           value={chTitle}
                           onChange={(e) => setChTitle(e.target.value)}
                           placeholder="Chapter title (English)"
-                          className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                          className="glass-input w-full rounded-xl px-3 py-2 text-[14px]"
                         />
                       </div>
                       <input
                         value={chHiTitle}
                         onChange={(e) => setChHiTitle(e.target.value)}
                         placeholder="Chapter title (Hindi)"
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[14px]"
                       />
                       <textarea
                         rows={2}
                         value={chSummary}
                         onChange={(e) => setChSummary(e.target.value)}
                         placeholder="Short summary / notes"
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[14px]"
                       />
                       <textarea
                         rows={2}
                         value={chFormulas}
                         onChange={(e) => setChFormulas(e.target.value)}
                         placeholder="Formulas (1 per line; supports \frac{a}{b}, \sqrt{x}, x^{2})"
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[14px]"
                       />
                       <input
                         value={chPdf}
                         onChange={(e) => setChPdf(e.target.value)}
                         placeholder="Notes PDF link — Google Drive / NCERT (https://)"
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[14px]"
                       />
                       <input
                         value={chFormulaPdf}
                         onChange={(e) => setChFormulaPdf(e.target.value)}
                         placeholder="Formula Sheet PDF link (optional https://)"
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[13.5px]"
                       />
+                      <div
+                        className="text-[13.5px] rounded-xl px-3 py-2"
+                        style={{
+                          background: 'rgba(14,165,233,0.1)',
+                          color: 'var(--text-sub)',
+                          border: '1px solid var(--glass-border)',
+                        }}
+                      >
+                        💡 PDF tip: Google Drive → Share → <b>Anyone with the link (Viewer)</b> → paste link
+                        here. Direct NCERT/HTTPS `.pdf` links also work.
+                      </div>
                       <input
                         value={chImage}
                         onChange={(e) => setChImage(e.target.value)}
                         placeholder="Chapter diagram image link (optional https://)"
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[14px]"
                       />
                       <input
                         value={chVideo}
                         onChange={(e) => setChVideo(e.target.value)}
                         placeholder="YouTube video link (https://)"
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[14px]"
                       />
                       <input
                         value={chAudio}
                         onChange={(e) => setChAudio(e.target.value)}
                         placeholder="Audio MP3 link (https://)"
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[14px]"
                       />
                       <div className="flex gap-2">
                         <button
                           type="submit"
-                          className="primary-btn rounded-full px-4 py-2 text-[12px] font-bold"
+                          className="primary-btn rounded-full px-4 py-2 text-[13.5px] font-bold"
                         >
                           {editingChId ? 'Save Chapter' : chPublished ? 'Publish Chapter' : 'Save Draft'}
                         </button>
@@ -1257,7 +1264,7 @@ export default function AdminPanel({
                               setChVideo('');
                               setChAudio('');
                             }}
-                            className="glass-btn rounded-full px-3 py-2 text-[12px] font-semibold"
+                            className="glass-btn rounded-full px-3 py-2 text-[13.5px] font-semibold"
                           >
                             Cancel
                           </button>
@@ -1266,83 +1273,143 @@ export default function AdminPanel({
                     </form>
 
                     <div
-                      className="border-t pt-2.5 space-y-1.5 max-h-64 scroll-pane"
+                      className="border-t pt-3 space-y-2 max-h-80 scroll-pane"
                       style={{ borderColor: 'var(--glass-border)' }}
                     >
+                      <div className="flex items-center justify-between gap-2 pb-1">
+                        <span className="text-[14px] font-bold" style={{ color: 'var(--text-sub)' }}>
+                          Chapters ({filteredChapters.length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadTextFile(
+                              'studysphere_chapters.csv',
+                              exportChaptersCsv(filteredChapters, data.subjects, data.mcqs),
+                              'text/csv',
+                            )
+                          }
+                          className="glass-btn rounded-full px-3 py-1 text-[13.5px] font-bold"
+                        >
+                          Export CSV
+                        </button>
+                      </div>
                       {filteredChapters.length === 0 ? (
-                        <div className="text-[12px] py-3 text-center" style={{ color: 'var(--text-dim)' }}>
+                        <div className="text-[14.5px] py-3 text-center" style={{ color: 'var(--text-dim)' }}>
                           No chapters match this filter. Pick one above or click Load Drafts.
                         </div>
                       ) : (
-                        filteredChapters.map((c) => (
-                          <div
-                            key={c.id}
-                            className="flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[12px]"
-                            style={{ background: 'var(--glass-soft)' }}
-                          >
-                            <div className="truncate">
-                              <span className="font-semibold">
-                                {c.num}: {c.title}
-                              </span>{' '}
-                              <span className="text-[10.5px]" style={{ color: 'var(--text-dim)' }}>
-                                {c.classLevel} · {c.board}
-                                {c.published === false ? ' · DRAFT' : ''}
-                              </span>
+                        filteredChapters.map((c) => {
+                          const hasPdf = Boolean(c.pdfUrl);
+                          const hasVideo = Boolean(c.videoUrl);
+                          const hasMcq = data.mcqs.some((m) => m.chapterId === c.id && m.published !== false);
+                          return (
+                            <div
+                              key={c.id}
+                              className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-[14.5px]"
+                              style={{ background: 'var(--glass-soft)' }}
+                            >
+                              <div className="min-w-0 space-y-1">
+                                <div className="truncate">
+                                  <span className="font-semibold">
+                                    {c.num}: {c.title}
+                                  </span>{' '}
+                                  <span className="text-[13.5px]" style={{ color: 'var(--text-dim)' }}>
+                                    {c.classLevel} · {c.board}
+                                    {c.published === false ? ' · DRAFT' : ''}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap gap-1">
+                                  {!hasPdf && (
+                                    <span
+                                      className="px-2 py-0.5 rounded-full text-[13.5px] font-bold"
+                                      style={{
+                                        background: 'rgba(225,29,72,0.14)',
+                                        color: 'var(--accent-danger)',
+                                      }}
+                                    >
+                                      No PDF
+                                    </span>
+                                  )}
+                                  {!hasVideo && (
+                                    <span
+                                      className="px-2 py-0.5 rounded-full text-[13.5px] font-bold"
+                                      style={{
+                                        background: 'rgba(245,158,11,0.16)',
+                                        color: 'var(--accent-3)',
+                                      }}
+                                    >
+                                      No Video
+                                    </span>
+                                  )}
+                                  {!hasMcq && (
+                                    <span
+                                      className="px-2 py-0.5 rounded-full text-[13.5px] font-bold"
+                                      style={{
+                                        background: 'rgba(14,165,233,0.14)',
+                                        color: 'var(--accent-1)',
+                                      }}
+                                    >
+                                      No MCQ
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="flex gap-1 shrink-0">
+                                <button
+                                  onClick={() => onAddChapter({ ...c, published: c.published === false })}
+                                  className="glass-btn rounded-full p-1.5"
+                                  aria-label="Toggle draft"
+                                >
+                                  {c.published === false ? (
+                                    <EyeOff className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <Eye className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setEditingChId(c.id);
+                                    setSubjectId(c.subjectId);
+                                    setBoard(c.board);
+                                    setClassLevel(c.classLevel);
+                                    if (c.stream) setStream(c.stream);
+                                    setExamFocus(c.examFocus);
+                                    setTag(c.tag || 'Standard');
+                                    setChNum(c.num);
+                                    setChTitle(c.title);
+                                    setChHiTitle(c.hiTitle);
+                                    setChSummary(c.summary);
+                                    setChFormulas(c.formulas.join('\n'));
+                                    setChPdf(c.pdfUrl);
+                                    setChFormulaPdf(c.formulaPdfUrl || '');
+                                    setChImage(c.imageUrl || '');
+                                    setChVideo(c.videoUrl);
+                                    setChAudio(c.audioUrl);
+                                    setChPublished(c.published !== false);
+                                  }}
+                                  className="glass-btn rounded-full p-1.5"
+                                  aria-label="Edit chapter"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  onClick={() =>
+                                    setConfirmDel({
+                                      label: `Delete chapter "${c.title}"?`,
+                                      run: () => onDeleteChapter(c.id),
+                                    })
+                                  }
+                                  className="glass-btn rounded-full p-1.5"
+                                  style={{ color: 'var(--accent-danger)' }}
+                                  aria-label="Delete chapter"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
-                            <div className="flex gap-1 shrink-0">
-                              <button
-                                onClick={() => onAddChapter({ ...c, published: c.published === false })}
-                                className="glass-btn rounded-full p-1.5"
-                                aria-label="Toggle draft"
-                              >
-                                {c.published === false ? (
-                                  <EyeOff className="w-3.5 h-3.5" />
-                                ) : (
-                                  <Eye className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setEditingChId(c.id);
-                                  setSubjectId(c.subjectId);
-                                  setBoard(c.board);
-                                  setClassLevel(c.classLevel);
-                                  if (c.stream) setStream(c.stream);
-                                  setExamFocus(c.examFocus);
-                                  setTag(c.tag || 'Standard');
-                                  setChNum(c.num);
-                                  setChTitle(c.title);
-                                  setChHiTitle(c.hiTitle);
-                                  setChSummary(c.summary);
-                                  setChFormulas(c.formulas.join('\n'));
-                                  setChPdf(c.pdfUrl);
-                                  setChFormulaPdf(c.formulaPdfUrl || '');
-                                  setChImage(c.imageUrl || '');
-                                  setChVideo(c.videoUrl);
-                                  setChAudio(c.audioUrl);
-                                  setChPublished(c.published !== false);
-                                }}
-                                className="glass-btn rounded-full p-1.5"
-                                aria-label="Edit chapter"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() =>
-                                  setConfirmDel({
-                                    label: `Delete chapter "${c.title}"?`,
-                                    run: () => onDeleteChapter(c.id),
-                                  })
-                                }
-                                className="glass-btn rounded-full p-1.5"
-                                style={{ color: 'var(--accent-danger)' }}
-                                aria-label="Delete chapter"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        ))
+                          );
+                        })
                       )}
                     </div>
                   </div>
@@ -1361,7 +1428,7 @@ export default function AdminPanel({
                         <button
                           type="button"
                           onClick={() => setMcqPublished((p) => !p)}
-                          className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold"
+                          className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-bold"
                         >
                           {mcqPublished ? 'Published' : 'Draft'}
                         </button>
@@ -1369,7 +1436,7 @@ export default function AdminPanel({
                       <select
                         value={chapterId}
                         onChange={(e) => setChapterId(e.target.value)}
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[13.5px]"
                       >
                         <option value="">All / Optional chapter</option>
                         {filteredChapters.map((c) => (
@@ -1384,7 +1451,7 @@ export default function AdminPanel({
                         value={mcqQ}
                         onChange={(e) => setMcqQ(e.target.value)}
                         placeholder="Question text..."
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[14px]"
                       />
                       <div className="grid grid-cols-2 gap-2">
                         {(['A', 'B', 'C', 'D'] as const).map((lbl, idx) => (
@@ -1398,7 +1465,7 @@ export default function AdminPanel({
                               setOpts(next);
                             }}
                             placeholder={`Option ${lbl}`}
-                            className="glass-input rounded-xl px-3 py-2 text-[12.5px]"
+                            className="glass-input rounded-xl px-3 py-2 text-[14px]"
                           />
                         ))}
                       </div>
@@ -1406,7 +1473,7 @@ export default function AdminPanel({
                         <select
                           value={correct}
                           onChange={(e) => setCorrect(Number(e.target.value))}
-                          className="glass-input rounded-xl px-2 py-2 text-[12px]"
+                          className="glass-input rounded-xl px-2 py-2 text-[13.5px]"
                         >
                           <option value={0}>Ans: A</option>
                           <option value={1}>Ans: B</option>
@@ -1416,7 +1483,7 @@ export default function AdminPanel({
                         <select
                           value={mcqDiff}
                           onChange={(e) => setMcqDiff(e.target.value as 'easy' | 'medium' | 'hard')}
-                          className="glass-input rounded-xl px-2 py-2 text-[12px]"
+                          className="glass-input rounded-xl px-2 py-2 text-[13.5px]"
                         >
                           <option value="easy">Easy</option>
                           <option value="medium">Medium</option>
@@ -1425,7 +1492,7 @@ export default function AdminPanel({
                         <select
                           value={mcqLang}
                           onChange={(e) => setMcqLang(e.target.value as 'en' | 'hi')}
-                          className="glass-input rounded-xl px-2 py-2 text-[12px]"
+                          className="glass-input rounded-xl px-2 py-2 text-[13.5px]"
                         >
                           <option value="en">EN</option>
                           <option value="hi">Hindi</option>
@@ -1435,17 +1502,17 @@ export default function AdminPanel({
                         value={mcqImage}
                         onChange={(e) => setMcqImage(e.target.value)}
                         placeholder="Diagram image link (optional https://)"
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[14px]"
                       />
                       <input
                         value={mcqExp}
                         onChange={(e) => setMcqExp(e.target.value)}
                         placeholder="Short explanation"
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[14px]"
                       />
                       <button
                         type="submit"
-                        className="primary-btn rounded-full px-4 py-2 text-[12.5px] font-bold"
+                        className="primary-btn rounded-full px-4 py-2 text-[14px] font-bold"
                       >
                         {editingMcqId ? 'Save MCQ' : 'Publish MCQ'}
                       </button>
@@ -1464,7 +1531,7 @@ export default function AdminPanel({
                             onClick={() =>
                               downloadTextFile('studysphere_mcq_sample.csv', SAMPLE_MCQ_CSV, 'text/csv')
                             }
-                            className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold"
+                            className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-bold"
                           >
                             Sample CSV
                           </button>
@@ -1482,7 +1549,7 @@ export default function AdminPanel({
                           <button
                             type="button"
                             onClick={() => mcqFileRef.current?.click()}
-                            className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold"
+                            className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-bold"
                           >
                             Upload
                           </button>
@@ -1493,10 +1560,10 @@ export default function AdminPanel({
                         value={bulkText}
                         onChange={(e) => setBulkText(e.target.value)}
                         placeholder="question,option_a,option_b,option_c,option_d,correct,explanation,difficulty,language"
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[11.5px] font-mono"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px] font-mono"
                       />
                       <div className="flex items-center justify-between">
-                        <span className="text-[12px]" style={{ color: 'var(--text-sub)' }}>
+                        <span className="text-[13.5px]" style={{ color: 'var(--text-sub)' }}>
                           Ready: <b>{bulkMcqPreview.length}</b> MCQs
                         </span>
                         <button
@@ -1506,7 +1573,7 @@ export default function AdminPanel({
                             onAddMcqs(bulkMcqPreview);
                             setBulkText('');
                           }}
-                          className="primary-btn rounded-full px-4 py-2 text-[12px] font-bold"
+                          className="primary-btn rounded-full px-4 py-2 text-[13.5px] font-bold"
                         >
                           Publish All
                         </button>
@@ -1519,14 +1586,14 @@ export default function AdminPanel({
                     <div className="font-bold text-[14.5px]">Matching MCQs ({filteredMcqs.length})</div>
                     <div className="space-y-1.5 max-h-64 scroll-pane">
                       {filteredMcqs.length === 0 ? (
-                        <div className="text-[12px] py-3 text-center" style={{ color: 'var(--text-dim)' }}>
+                        <div className="text-[13.5px] py-3 text-center" style={{ color: 'var(--text-dim)' }}>
                           No MCQs match this filter.
                         </div>
                       ) : (
                         filteredMcqs.slice(0, 60).map((m) => (
                           <div
                             key={m.id}
-                            className="rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[12px]"
+                            className="rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[13.5px]"
                             style={{ background: 'var(--glass-soft)' }}
                           >
                             <span className="truncate">
@@ -1607,7 +1674,7 @@ export default function AdminPanel({
                       <select
                         value={chapterId}
                         onChange={(e) => setChapterId(e.target.value)}
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[13.5px]"
                       >
                         <option value="">All / Optional chapter</option>
                         {filteredChapters.map((c) => (
@@ -1621,18 +1688,18 @@ export default function AdminPanel({
                         value={fcFront}
                         onChange={(e) => setFcFront(e.target.value)}
                         placeholder="Front (Question / Formula name)"
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[14px]"
                       />
                       <input
                         required
                         value={fcBack}
                         onChange={(e) => setFcBack(e.target.value)}
                         placeholder="Back (Formula / Answer)"
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[14px]"
                       />
                       <button
                         type="submit"
-                        className="primary-btn rounded-full px-4 py-2 text-[12px] font-bold"
+                        className="primary-btn rounded-full px-4 py-2 text-[13.5px] font-bold"
                       >
                         Save Flashcard
                       </button>
@@ -1642,18 +1709,18 @@ export default function AdminPanel({
                       style={{ borderColor: 'var(--glass-border)' }}
                     >
                       {filteredFlashcards.length === 0 ? (
-                        <div className="text-[12px] py-3 text-center" style={{ color: 'var(--text-dim)' }}>
+                        <div className="text-[13.5px] py-3 text-center" style={{ color: 'var(--text-dim)' }}>
                           No flashcards match this filter.
                         </div>
                       ) : (
                         filteredFlashcards.map((f) => (
                           <div
                             key={f.id}
-                            className="rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[12px]"
+                            className="rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[13.5px]"
                             style={{ background: 'var(--glass-soft)' }}
                           >
                             <span className="truncate flex items-center gap-1">
-                              <b>{f.front}:</b> <MathText text={f.back} className="text-[11.5px]" />
+                              <b>{f.front}:</b> <MathText text={f.back} className="text-[12.5px]" />
                             </span>
                             <button
                               onClick={() =>
@@ -1686,7 +1753,7 @@ export default function AdminPanel({
                               'text/csv',
                             )
                           }
-                          className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold"
+                          className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-bold"
                         >
                           Sample CSV
                         </button>
@@ -1704,7 +1771,7 @@ export default function AdminPanel({
                         <button
                           type="button"
                           onClick={() => fcFileRef.current?.click()}
-                          className="glass-btn rounded-full px-2.5 py-1 text-[11px] font-bold"
+                          className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-bold"
                         >
                           Upload
                         </button>
@@ -1715,10 +1782,10 @@ export default function AdminPanel({
                       value={fcBulkText}
                       onChange={(e) => setFcBulkText(e.target.value)}
                       placeholder="front,back"
-                      className="glass-input w-full rounded-xl px-3 py-2 text-[11.5px] font-mono"
+                      className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px] font-mono"
                     />
                     <div className="flex items-center justify-between">
-                      <span className="text-[12px]">
+                      <span className="text-[13.5px]">
                         Ready: <b>{bulkFcPreview.length}</b> cards
                       </span>
                       <button
@@ -1728,7 +1795,7 @@ export default function AdminPanel({
                           onAddFlashcards(bulkFcPreview);
                           setFcBulkText('');
                         }}
-                        className="primary-btn rounded-full px-4 py-2 text-[12px] font-bold"
+                        className="primary-btn rounded-full px-4 py-2 text-[13.5px] font-bold"
                       >
                         Import All
                       </button>
@@ -1759,7 +1826,7 @@ export default function AdminPanel({
                         value={notifTitle}
                         onChange={(e) => setNotifTitle(e.target.value)}
                         placeholder="Alert Title"
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[14px]"
                       />
                       <textarea
                         required
@@ -1767,11 +1834,11 @@ export default function AdminPanel({
                         value={notifBody}
                         onChange={(e) => setNotifBody(e.target.value)}
                         placeholder="Message..."
-                        className="glass-input w-full rounded-xl px-3 py-2 text-[12.5px]"
+                        className="glass-input w-full rounded-xl px-3 py-2 text-[14px]"
                       />
                       <button
                         type="submit"
-                        className="primary-btn rounded-full px-4 py-2 text-[12px] font-bold"
+                        className="primary-btn rounded-full px-4 py-2 text-[13.5px] font-bold"
                       >
                         Send Alert
                       </button>
@@ -1783,7 +1850,7 @@ export default function AdminPanel({
                       {data.notifications.map((n) => (
                         <div
                           key={n.id}
-                          className="rounded-xl px-3 py-1.5 flex items-center justify-between gap-2 text-[12px]"
+                          className="rounded-xl px-3 py-1.5 flex items-center justify-between gap-2 text-[13.5px]"
                           style={{ background: 'var(--glass-soft)' }}
                         >
                           <span className="truncate font-semibold">{n.title}</span>
@@ -1803,48 +1870,42 @@ export default function AdminPanel({
                       ))}
                     </div>
 
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const ex = data.countdowns.find((c) => c.id === cdId);
-                        if (ex) onUpdateCountdown({ ...ex, targetDate: cdDate });
-                      }}
-                      className="border-t pt-3 space-y-2"
-                      style={{ borderColor: 'var(--glass-border)' }}
-                    >
-                      <div className="font-bold text-[14px] flex items-center gap-1.5">
-                        <CalendarClock className="w-4 h-4" /> Exam Countdown Date
+                    <div className="border-t pt-3 space-y-2.5" style={{ borderColor: 'var(--glass-border)' }}>
+                      <div className="font-bold text-[15px] flex items-center gap-1.5">
+                        <CalendarClock className="w-4 h-4" /> Exam Countdown Dates (6 Separate)
                       </div>
-                      <div className="flex flex-wrap gap-2">
-                        <select
-                          value={cdId}
-                          onChange={(e) => {
-                            setCdId(e.target.value);
-                            const m = data.countdowns.find((c) => c.id === e.target.value);
-                            if (m) setCdDate(m.targetDate);
-                          }}
-                          className="glass-input rounded-xl px-3 py-2 text-[12px] flex-1"
-                        >
-                          {data.countdowns.map((c) => (
-                            <option key={c.id} value={c.id}>
+                      <div className="space-y-2">
+                        {data.countdowns.map((c) => (
+                          <form
+                            key={`${c.id}-${c.targetDate}`}
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const fd = new FormData(e.currentTarget);
+                              const nextDate = String(fd.get('targetDate') || c.targetDate);
+                              onUpdateCountdown({ ...c, targetDate: nextDate });
+                            }}
+                            className="flex flex-wrap items-center gap-2 rounded-xl px-3 py-2"
+                            style={{ background: 'var(--glass-soft)' }}
+                          >
+                            <span className="text-[13.5px] font-semibold flex-1 min-w-[140px]">
                               {c.label}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          type="date"
-                          value={cdDate}
-                          onChange={(e) => setCdDate(e.target.value)}
-                          className="glass-input rounded-xl px-3 py-2 text-[12px]"
-                        />
-                        <button
-                          type="submit"
-                          className="glass-btn rounded-full px-4 py-2 text-[12px] font-bold"
-                        >
-                          Update
-                        </button>
+                            </span>
+                            <input
+                              name="targetDate"
+                              type="date"
+                              defaultValue={c.targetDate}
+                              className="glass-input rounded-xl px-3 py-1.5 text-[14.5px]"
+                            />
+                            <button
+                              type="submit"
+                              className="glass-btn rounded-full px-3.5 py-1.5 text-[14px] font-bold"
+                            >
+                              Save
+                            </button>
+                          </form>
+                        ))}
                       </div>
-                    </form>
+                    </div>
                   </div>
 
                   {/* Site Notice Banner + Monetization Toggles */}
@@ -1852,7 +1913,7 @@ export default function AdminPanel({
                     <div className="font-bold text-[14.5px] flex items-center gap-1.5">
                       <Megaphone className="w-4 h-4" /> Notice / Maintenance Banner
                     </div>
-                    <label className="flex items-center gap-2 text-[12.5px] font-semibold">
+                    <label className="flex items-center gap-2 text-[14px] font-semibold">
                       <input
                         type="checkbox"
                         checked={bannerEnabled}
@@ -1864,7 +1925,7 @@ export default function AdminPanel({
                       <select
                         value={bannerType}
                         onChange={(e) => setBannerType(e.target.value as 'info' | 'warning' | 'success')}
-                        className="glass-input rounded-xl px-3 py-2 text-[12px]"
+                        className="glass-input rounded-xl px-3 py-2 text-[13.5px]"
                       >
                         <option value="info">Info</option>
                         <option value="warning">Maintenance</option>
@@ -1874,12 +1935,12 @@ export default function AdminPanel({
                         value={bannerText}
                         onChange={(e) => setBannerText(e.target.value)}
                         placeholder="e.g., UP Board 2027 Model Papers updated!"
-                        className="glass-input flex-1 rounded-xl px-3 py-2 text-[12.5px]"
+                        className="glass-input flex-1 rounded-xl px-3 py-2 text-[14px]"
                       />
                     </div>
 
                     <div className="border-t pt-2.5 space-y-2" style={{ borderColor: 'var(--glass-border)' }}>
-                      <label className="flex items-center gap-2 text-[12.5px] font-semibold">
+                      <label className="flex items-center gap-2 text-[14px] font-semibold">
                         <input
                           type="checkbox"
                           checked={booksEnabled}
@@ -1887,7 +1948,7 @@ export default function AdminPanel({
                         />
                         Show Recommended Books section (Affiliate ready)
                       </label>
-                      <label className="flex items-center gap-2 text-[12.5px] font-semibold">
+                      <label className="flex items-center gap-2 text-[14px] font-semibold">
                         <input
                           type="checkbox"
                           checked={proEnabled}
@@ -1899,15 +1960,15 @@ export default function AdminPanel({
                         value={proTitle}
                         onChange={(e) => setProTitle(e.target.value)}
                         placeholder="Pro Card Title"
-                        className="glass-input w-full rounded-xl px-3 py-1.5 text-[12px]"
+                        className="glass-input w-full rounded-xl px-3 py-1.5 text-[13.5px]"
                       />
                       <input
                         value={proDesc}
                         onChange={(e) => setProDesc(e.target.value)}
                         placeholder="Pro Card Description"
-                        className="glass-input w-full rounded-xl px-3 py-1.5 text-[12px]"
+                        className="glass-input w-full rounded-xl px-3 py-1.5 text-[13.5px]"
                       />
-                      <label className="flex items-center gap-2 text-[12.5px] font-semibold pt-1">
+                      <label className="flex items-center gap-2 text-[14px] font-semibold pt-1">
                         <input
                           type="checkbox"
                           checked={tgEnabled}
@@ -1919,14 +1980,14 @@ export default function AdminPanel({
                         value={tgUrl}
                         onChange={(e) => setTgUrl(e.target.value)}
                         placeholder="https://t.me/your_channel"
-                        className="glass-input w-full rounded-xl px-3 py-1.5 text-[12px]"
+                        className="glass-input w-full rounded-xl px-3 py-1.5 text-[13.5px]"
                       />
                     </div>
 
                     <button
                       type="button"
                       onClick={handleSaveSettings}
-                      className="primary-btn rounded-full px-4 py-2 text-[12px] font-bold"
+                      className="primary-btn rounded-full px-4 py-2 text-[13.5px] font-bold"
                     >
                       Save Site Settings
                     </button>
@@ -1936,19 +1997,19 @@ export default function AdminPanel({
                       className="border-t pt-2.5 space-y-2"
                       style={{ borderColor: 'var(--glass-border)' }}
                     >
-                      <div className="text-[12px] font-bold">Add Recommended Book Link</div>
+                      <div className="text-[13.5px] font-bold">Add Recommended Book Link</div>
                       <div className="grid grid-cols-2 gap-2">
                         <input
                           value={bookTitle}
                           onChange={(e) => setBookTitle(e.target.value)}
                           placeholder="Book title"
-                          className="glass-input rounded-xl px-2.5 py-1.5 text-[12px]"
+                          className="glass-input rounded-xl px-2.5 py-1.5 text-[13.5px]"
                         />
                         <input
                           value={bookSub}
                           onChange={(e) => setBookSub(e.target.value)}
                           placeholder="Subtitle"
-                          className="glass-input rounded-xl px-2.5 py-1.5 text-[12px]"
+                          className="glass-input rounded-xl px-2.5 py-1.5 text-[13.5px]"
                         />
                       </div>
                       <div className="flex gap-2">
@@ -1956,11 +2017,11 @@ export default function AdminPanel({
                           value={bookUrl}
                           onChange={(e) => setBookUrl(e.target.value)}
                           placeholder="https:// link"
-                          className="glass-input flex-1 rounded-xl px-2.5 py-1.5 text-[12px]"
+                          className="glass-input flex-1 rounded-xl px-2.5 py-1.5 text-[13.5px]"
                         />
                         <button
                           type="submit"
-                          className="glass-btn rounded-full px-3 py-1.5 text-[12px] font-bold"
+                          className="glass-btn rounded-full px-3 py-1.5 text-[13.5px] font-bold"
                         >
                           Add
                         </button>
@@ -1988,7 +2049,7 @@ export default function AdminPanel({
                       {adminStats.recent_flags.map((f) => (
                         <div
                           key={f.id}
-                          className="flex items-center justify-between gap-2 text-[12px] rounded-xl px-3 py-2"
+                          className="flex items-center justify-between gap-2 text-[13.5px] rounded-xl px-3 py-2"
                           style={{ background: 'var(--glass-soft)' }}
                         >
                           <span>
@@ -1997,7 +2058,7 @@ export default function AdminPanel({
                           {onResolveFlag && (
                             <button
                               onClick={() => onResolveFlag(f.id)}
-                              className="glass-btn rounded-full px-3 py-1 text-[11px] font-bold"
+                              className="glass-btn rounded-full px-3 py-1 text-[12px] font-bold"
                             >
                               Mark Reviewed
                             </button>
@@ -2015,7 +2076,7 @@ export default function AdminPanel({
                           <button
                             key={f}
                             onClick={() => setInboxFilter(f)}
-                            className="glass-btn rounded-full px-3 py-1 text-[11px] font-bold capitalize"
+                            className="glass-btn rounded-full px-3 py-1 text-[12px] font-bold capitalize"
                             style={
                               inboxFilter === f
                                 ? { background: 'var(--pill-active)', borderColor: 'var(--accent-1)' }
@@ -2029,7 +2090,7 @@ export default function AdminPanel({
                     </div>
 
                     {openInbox.length === 0 ? (
-                      <div className="text-[12.5px] py-4 text-center" style={{ color: 'var(--text-dim)' }}>
+                      <div className="text-[14px] py-4 text-center" style={{ color: 'var(--text-dim)' }}>
                         Inbox zero 🎉
                       </div>
                     ) : (
@@ -2039,10 +2100,10 @@ export default function AdminPanel({
                           className="rounded-xl px-3.5 py-2.5 flex items-start justify-between gap-3"
                           style={{ background: 'var(--glass-soft)', border: '1px solid var(--glass-border)' }}
                         >
-                          <div className="text-[12.5px]">
+                          <div className="text-[14px]">
                             {b.reportType === 'question' && (
                               <span
-                                className="inline-block mr-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold"
+                                className="inline-block mr-1.5 px-2 py-0.5 rounded-full text-[12px] font-bold"
                                 style={{ background: 'rgba(245,158,11,0.2)', color: '#b45309' }}
                               >
                                 Wrong MCQ{b.targetId ? ` · ${b.targetId}` : ''}
@@ -2050,21 +2111,21 @@ export default function AdminPanel({
                             )}
                             {b.reportType === 'chapter_request' && (
                               <span
-                                className="inline-block mr-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold"
+                                className="inline-block mr-1.5 px-2 py-0.5 rounded-full text-[12px] font-bold"
                                 style={{ background: 'rgba(14,165,233,0.18)', color: 'var(--accent-1)' }}
                               >
                                 Chapter Request
                               </span>
                             )}
                             {b.message}
-                            <div className="text-[10.5px] mt-0.5" style={{ color: 'var(--text-dim)' }}>
+                            <div className="text-[12px] mt-0.5" style={{ color: 'var(--text-dim)' }}>
                               {b.pageHint} · {b.time}
                             </div>
                           </div>
                           <div className="flex gap-1.5 shrink-0">
                             <button
                               onClick={() => onResolveBug(b.id)}
-                              className="glass-btn rounded-full px-3 py-1 text-[11px] font-bold"
+                              className="glass-btn rounded-full px-3 py-1 text-[12px] font-bold"
                               style={{ color: 'var(--accent-2)' }}
                             >
                               Resolve
@@ -2108,13 +2169,13 @@ export default function AdminPanel({
         >
           <div className="glass-strong rounded-[24px] p-5 w-[min(380px,100%)] space-y-3 text-left">
             <div className="font-bold text-[15.5px]">Confirm Delete</div>
-            <p className="text-[13px]" style={{ color: 'var(--text-sub)' }}>
+            <p className="text-[14.5px]" style={{ color: 'var(--text-sub)' }}>
               {confirmDel.label}
             </p>
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 onClick={() => setConfirmDel(null)}
-                className="glass-btn rounded-full py-2 text-[12.5px] font-bold"
+                className="glass-btn rounded-full py-2 text-[14px] font-bold"
               >
                 Cancel
               </button>
@@ -2123,7 +2184,7 @@ export default function AdminPanel({
                   confirmDel.run();
                   setConfirmDel(null);
                 }}
-                className="rounded-full py-2 text-[12.5px] font-bold text-white"
+                className="rounded-full py-2 text-[14px] font-bold text-white"
                 style={{ background: '#dc2626' }}
               >
                 Delete

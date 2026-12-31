@@ -1,7 +1,7 @@
 export type ThemeMode = 'light' | 'dark';
 export type LangMode = 'en' | 'hi';
-export type MainTab = 'home' | 'study' | 'quiz' | 'profile';
-export type ChapterTab = 'notes' | 'video' | 'audio' | 'mcq';
+export type MainTab = 'home' | 'study' | 'saved' | 'profile';
+export type ChapterTab = 'notes' | 'formula' | 'video' | 'audio' | 'mcq';
 export type StreamType = 'PCM' | 'PCB' | 'PCMB' | 'Commerce' | 'Arts' | '';
 export type ContentTag = 'Standard' | 'PYQ' | 'Board' | 'Important';
 export type SyllabusStatus = 'not_started' | 'reading' | 'mastered';
@@ -184,6 +184,7 @@ export interface UserState {
   completedVideos: string[];
   completedAudios: string[];
   mistakeIds: string[];
+  chapterQuizBest?: Record<string, { score: number; total: number }>;
   solvedQuizCount: number;
   pomoDoneCount: number;
   missionsDone: { note: boolean; quiz: boolean; audio: boolean };

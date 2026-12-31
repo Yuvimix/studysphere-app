@@ -95,7 +95,7 @@ export default function GlobalSearchModal({
 
         <div className="scroll-pane flex-1 p-4 space-y-4">
           {totalCount === 0 ? (
-            <div className="py-10 text-center text-[13px]" style={{ color: 'var(--text-dim)' }}>
+            <div className="py-10 text-center text-[14.5px]" style={{ color: 'var(--text-dim)' }}>
               {isHindi ? 'कोई परिणाम नहीं मिला।' : `No matches found for "${query}".`}
             </div>
           ) : (
@@ -103,7 +103,7 @@ export default function GlobalSearchModal({
               {results.chapters.length > 0 && (
                 <div className="space-y-1.5">
                   <div
-                    className="text-[10.5px] font-bold uppercase tracking-wider px-1 flex items-center gap-1"
+                    className="text-[12px] font-bold uppercase tracking-wider px-1 flex items-center gap-1"
                     style={{ color: 'var(--text-dim)' }}
                   >
                     <BookOpen className="w-3 h-3" /> Chapters ({results.chapters.length})
@@ -119,15 +119,15 @@ export default function GlobalSearchModal({
                       className="w-full text-left rounded-2xl px-3.5 py-2.5 glass-btn flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <div className="font-bold text-[13px] truncate">
+                        <div className="font-bold text-[14.5px] truncate">
                           {c.num}: {isHindi ? c.hiTitle : c.title}
                         </div>
-                        <div className="text-[11px] truncate" style={{ color: 'var(--text-dim)' }}>
+                        <div className="text-[12px] truncate" style={{ color: 'var(--text-dim)' }}>
                           {c.classLevel} · {c.board}
                           {c.pdfUrl || c.formulaPdfUrl ? ' · PDF' : ''}
                         </div>
                       </div>
-                      <span className="text-[11px] font-bold shrink-0" style={{ color: 'var(--accent-1)' }}>
+                      <span className="text-[12px] font-bold shrink-0" style={{ color: 'var(--accent-1)' }}>
                         Open →
                       </span>
                     </button>
@@ -138,7 +138,7 @@ export default function GlobalSearchModal({
               {results.mcqs.length > 0 && (
                 <div className="space-y-1.5">
                   <div
-                    className="text-[10.5px] font-bold uppercase tracking-wider px-1 flex items-center gap-1"
+                    className="text-[12px] font-bold uppercase tracking-wider px-1 flex items-center gap-1"
                     style={{ color: 'var(--text-dim)' }}
                   >
                     <HelpCircle className="w-3 h-3" /> MCQs ({results.mcqs.length})
@@ -153,8 +153,8 @@ export default function GlobalSearchModal({
                       }}
                       className="w-full text-left rounded-2xl px-3.5 py-2.5 glass-btn"
                     >
-                      <div className="font-semibold text-[12.5px] line-clamp-2">{m.question}</div>
-                      <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-dim)' }}>
+                      <div className="font-semibold text-[14px] line-clamp-2">{m.question}</div>
+                      <div className="text-[12px] mt-0.5" style={{ color: 'var(--text-dim)' }}>
                         {m.classLevel} · {m.board} · {m.difficulty}
                       </div>
                     </button>
@@ -165,7 +165,7 @@ export default function GlobalSearchModal({
               {results.flashcards.length > 0 && (
                 <div className="space-y-1.5">
                   <div
-                    className="text-[10.5px] font-bold uppercase tracking-wider px-1 flex items-center gap-1"
+                    className="text-[12px] font-bold uppercase tracking-wider px-1 flex items-center gap-1"
                     style={{ color: 'var(--text-dim)' }}
                   >
                     <Layers className="w-3 h-3" /> Flashcards ({results.flashcards.length})
@@ -180,8 +180,8 @@ export default function GlobalSearchModal({
                       }}
                       className="w-full text-left rounded-2xl px-3.5 py-2.5 glass-btn"
                     >
-                      <div className="font-bold text-[12.5px]">{f.front}</div>
-                      <div className="text-[11.5px] truncate mt-0.5" style={{ color: 'var(--text-sub)' }}>
+                      <div className="font-bold text-[14px]">{f.front}</div>
+                      <div className="text-[12.5px] truncate mt-0.5" style={{ color: 'var(--text-sub)' }}>
                         <MathText text={f.back} />
                       </div>
                     </button>

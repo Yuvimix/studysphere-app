@@ -239,7 +239,7 @@ export function AuthGate({
             </div>
             <div>
               <div className="text-3xl font-extrabold tracking-tight">StudySphere</div>
-              <div className="text-[13px] font-medium" style={{ color: 'var(--text-sub)' }}>
+              <div className="text-[14.5px] font-medium" style={{ color: 'var(--text-sub)' }}>
                 Class 9–12 · UP Board · CBSE · JEE · NEET
               </div>
             </div>
@@ -281,7 +281,7 @@ export function AuthGate({
                   </div>
                   <div>
                     <div className="font-bold text-[14px]">{feat.title}</div>
-                    <div className="text-[12.5px]" style={{ color: 'var(--text-sub)' }}>
+                    <div className="text-[14px]" style={{ color: 'var(--text-sub)' }}>
                       {feat.desc}
                     </div>
                   </div>
@@ -302,7 +302,7 @@ export function AuthGate({
               <Layers className="w-6 h-6" strokeWidth={2.2} />
             </div>
             <h1 className="text-[22px] font-extrabold tracking-tight leading-tight">StudySphere</h1>
-            <p className="text-[12px] mt-0.5" style={{ color: 'var(--text-sub)' }}>
+            <p className="text-[13.5px] mt-0.5" style={{ color: 'var(--text-sub)' }}>
               Class 9–12 · Boards · JEE · NEET
             </p>
           </div>
@@ -315,7 +315,7 @@ export function AuthGate({
                   ? 'Sign in to continue'
                   : 'Create your student account'}
             </h2>
-            <p className="text-[12.5px] mt-0.5" style={{ color: 'var(--text-dim)' }}>
+            <p className="text-[14px] mt-0.5" style={{ color: 'var(--text-dim)' }}>
               {authMode === 'signin'
                 ? 'Save your progress, streak & bookmarks across devices.'
                 : 'Next step: pick your Class, Board, Stream & Exam.'}
@@ -335,7 +335,7 @@ export function AuthGate({
                     setAuthMode(mode);
                     onClearMessages();
                   }}
-                  className="rounded-full min-h-[38px] text-[12.5px] font-bold transition-colors cursor-pointer"
+                  className="rounded-full min-h-[38px] text-[14px] font-bold transition-colors cursor-pointer"
                   style={
                     authMode === mode
                       ? {
@@ -359,14 +359,14 @@ export function AuthGate({
                 type="button"
                 disabled={authBusy}
                 onClick={handleGoogle}
-                className="glass-btn w-full rounded-full min-h-[44px] text-[13px] font-bold flex items-center justify-center gap-2 disabled:opacity-55"
+                className="glass-btn w-full rounded-full min-h-[44px] text-[14.5px] font-bold flex items-center justify-center gap-2 disabled:opacity-55"
               >
-                <span className="inline-flex w-5 h-5 rounded-full items-center justify-center text-[12px] font-extrabold bg-white text-slate-900 shadow-sm">
+                <span className="inline-flex w-5 h-5 rounded-full items-center justify-center text-[13.5px] font-extrabold bg-white text-slate-900 shadow-sm">
                   G
                 </span>
                 Continue with Google
               </button>
-              <div className="flex items-center gap-3 text-[11px]" style={{ color: 'var(--text-dim)' }}>
+              <div className="flex items-center gap-3 text-[12px]" style={{ color: 'var(--text-dim)' }}>
                 <div className="flex-1 h-px" style={{ background: 'var(--glass-border)' }} />
                 <span>or with email</span>
                 <div className="flex-1 h-px" style={{ background: 'var(--glass-border)' }} />
@@ -381,7 +381,7 @@ export function AuthGate({
                 value={authNick}
                 onChange={(e) => setAuthNick(e.target.value)}
                 placeholder="Public nickname (e.g. Aarav)"
-                className="glass-input w-full rounded-2xl px-3.5 min-h-[44px] text-[13px]"
+                className="glass-input w-full rounded-2xl px-3.5 min-h-[44px] text-[14.5px]"
               />
             )}
             <input
@@ -391,7 +391,7 @@ export function AuthGate({
               value={authEmail}
               onChange={(e) => setAuthEmail(e.target.value)}
               placeholder="Email address"
-              className="glass-input w-full rounded-2xl px-3.5 min-h-[44px] text-[13px]"
+              className="glass-input w-full rounded-2xl px-3.5 min-h-[44px] text-[14.5px]"
             />
             {isSupabaseConfigured && (
               <div className="relative">
@@ -402,7 +402,7 @@ export function AuthGate({
                   value={authPassword}
                   onChange={(e) => setAuthPassword(e.target.value)}
                   placeholder="Password (min 6 characters)"
-                  className="glass-input w-full rounded-2xl pl-3.5 pr-11 min-h-[44px] text-[13px]"
+                  className="glass-input w-full rounded-2xl pl-3.5 pr-11 min-h-[44px] text-[14.5px]"
                 />
                 <button
                   type="button"
@@ -458,7 +458,7 @@ export function AuthGate({
                   {termsAccepted && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
                 </span>
               </label>
-              <div className="text-[12px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
+              <div className="text-[13.5px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
                 I agree to the{' '}
                 <button
                   type="button"
@@ -479,7 +479,7 @@ export function AuthGate({
                 </button>
                 .
                 {termsError && (
-                  <div className="text-[11px] font-semibold text-rose-600 mt-0.5">
+                  <div className="text-[12px] font-semibold text-rose-600 mt-0.5">
                     Please accept Terms &amp; Conditions to continue.
                   </div>
                 )}
@@ -487,12 +487,12 @@ export function AuthGate({
             </motion.div>
 
             {authError && (
-              <div className="rounded-xl px-3 py-2 text-[12px] font-medium bg-rose-500/12 text-rose-600">
+              <div className="rounded-xl px-3 py-2 text-[13.5px] font-medium bg-rose-500/12 text-rose-600">
                 {authError}
               </div>
             )}
             {authMsg && (
-              <div className="rounded-xl px-3 py-2 text-[12px] font-medium bg-emerald-500/12 text-emerald-700">
+              <div className="rounded-xl px-3 py-2 text-[13.5px] font-medium bg-emerald-500/12 text-emerald-700">
                 {authMsg}
               </div>
             )}
@@ -512,7 +512,7 @@ export function AuthGate({
             </button>
 
             {isSupabaseConfigured && authMode === 'signin' && (
-              <div className="flex items-center justify-between text-[12px] font-semibold pt-1">
+              <div className="flex items-center justify-between text-[13.5px] font-semibold pt-1">
                 <button
                   type="button"
                   onClick={onForgotPassword}
@@ -534,7 +534,7 @@ export function AuthGate({
           </form>
 
           <div
-            className="flex items-center justify-center gap-1.5 text-[11px] pt-1"
+            className="flex items-center justify-center gap-1.5 text-[12px] pt-1"
             style={{ color: 'var(--text-dim)' }}
           >
             <ShieldCheck className="w-3.5 h-3.5" style={{ color: 'var(--accent-2)' }} />
@@ -583,12 +583,12 @@ export function AuthGate({
                 {(legalDoc === 'terms' ? TERMS_SUMMARY : PRIVACY_SUMMARY).map((item) => (
                   <div key={item.heading} className="space-y-1">
                     <div className="font-bold text-[13.5px]">{item.heading}</div>
-                    <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
+                    <p className="text-[14px] leading-relaxed" style={{ color: 'var(--text-sub)' }}>
                       {item.text}
                     </p>
                   </div>
                 ))}
-                <div className="pt-1 flex gap-3 text-[12px] font-semibold">
+                <div className="pt-1 flex gap-3 text-[13.5px] font-semibold">
                   <a
                     href={legalDoc === 'terms' ? '/terms' : '/privacy'}
                     target="_blank"
@@ -607,7 +607,7 @@ export function AuthGate({
                 <button
                   type="button"
                   onClick={() => setLegalDoc('none')}
-                  className="glass-btn rounded-full px-4 min-h-[42px] text-[12.5px] font-bold"
+                  className="glass-btn rounded-full px-4 min-h-[42px] text-[14px] font-bold"
                 >
                   Close
                 </button>
@@ -618,7 +618,7 @@ export function AuthGate({
                     setTermsError(false);
                     setLegalDoc('none');
                   }}
-                  className="primary-btn flex-1 rounded-full min-h-[42px] text-[13px] font-bold"
+                  className="primary-btn flex-1 rounded-full min-h-[42px] text-[14.5px] font-bold"
                 >
                   I Agree &amp; Accept
                 </button>
