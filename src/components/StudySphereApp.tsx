@@ -475,6 +475,125 @@ export default function StudySphereApp() {
     toast,
   ]);
 
+  // Mobile browser & PWA Back Button (gesture/hardware back via History API)
+  const backStateRef = useRef({
+    showGlobalSearch,
+    modal,
+    showNotifs,
+    activeChapterId,
+    showAdmin,
+    menuChapterId,
+    activeSubjectId,
+    tabIdx,
+  });
+  backStateRef.current = {
+    showGlobalSearch,
+    modal,
+    showNotifs,
+    activeChapterId,
+    showAdmin,
+    menuChapterId,
+    activeSubjectId,
+    tabIdx,
+  };
+  const backGuardActiveRef = useRef(false);
+
+  const isBackNested =
+    showGlobalSearch ||
+    (modal !== 'none' && modal !== 'onboarding') ||
+    showNotifs ||
+    Boolean(activeChapterId) ||
+    showAdmin ||
+    Boolean(menuChapterId) ||
+    Boolean(activeSubjectId) ||
+    tabIdx > 0;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || isNativeApp()) return;
+    if (isBackNested && !backGuardActiveRef.current) {
+      try {
+        window.history.pushState({ studysphereGuard: true }, '');
+        backGuardActiveRef.current = true;
+      } catch {
+        // Ignore history API restrictions
+      }
+    }
+  }, [isBackNested]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || isNativeApp()) return;
+    const onPopState = () => {
+      backGuardActiveRef.current = false;
+      const s = backStateRef.current;
+      let handled = false;
+      let stillNestedAfter = false;
+
+      if (s.showGlobalSearch) {
+        setShowGlobalSearch(false);
+        handled = true;
+        stillNestedAfter =
+          (s.modal !== 'none' && s.modal !== 'onboarding') ||
+          s.showNotifs ||
+          Boolean(s.activeChapterId) ||
+          s.showAdmin ||
+          Boolean(s.menuChapterId) ||
+          Boolean(s.activeSubjectId) ||
+          s.tabIdx > 0;
+      } else if (s.modal !== 'none' && s.modal !== 'onboarding') {
+        setModal('none');
+        handled = true;
+        stillNestedAfter =
+          s.showNotifs ||
+          Boolean(s.activeChapterId) ||
+          s.showAdmin ||
+          Boolean(s.menuChapterId) ||
+          Boolean(s.activeSubjectId) ||
+          s.tabIdx > 0;
+      } else if (s.showNotifs) {
+        setShowNotifs(false);
+        handled = true;
+        stillNestedAfter =
+          Boolean(s.activeChapterId) ||
+          s.showAdmin ||
+          Boolean(s.menuChapterId) ||
+          Boolean(s.activeSubjectId) ||
+          s.tabIdx > 0;
+      } else if (s.activeChapterId) {
+        setActiveChapterId(null);
+        handled = true;
+        stillNestedAfter =
+          s.showAdmin || Boolean(s.menuChapterId) || Boolean(s.activeSubjectId) || s.tabIdx > 0;
+      } else if (s.showAdmin) {
+        setShowAdmin(false);
+        handled = true;
+        stillNestedAfter = Boolean(s.menuChapterId) || Boolean(s.activeSubjectId) || s.tabIdx > 0;
+      } else if (s.menuChapterId) {
+        setMenuChapterId(null);
+        handled = true;
+        stillNestedAfter = Boolean(s.activeSubjectId) || s.tabIdx > 0;
+      } else if (s.activeSubjectId) {
+        setActiveSubjectId(null);
+        handled = true;
+        stillNestedAfter = s.tabIdx > 0;
+      } else if (s.tabIdx > 0) {
+        setTabIdx(0);
+        handled = true;
+        stillNestedAfter = false;
+      }
+
+      if (handled && stillNestedAfter) {
+        try {
+          window.history.pushState({ studysphereGuard: true }, '');
+          backGuardActiveRef.current = true;
+        } catch {
+          // Ignore history API restrictions
+        }
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   // Persist local state isolated per account (split & debounced for mobile 120Hz fluidity)
   useEffect(() => {
     if (!hydrated) return;
