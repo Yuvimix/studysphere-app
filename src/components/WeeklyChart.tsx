@@ -40,31 +40,24 @@ export default function WeeklyChart({
   };
 
   return (
-    <div className="glass rounded-[24px] p-4 sm:p-5 space-y-3.5">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+    <div className="glass rounded-[22px] p-3.5 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={cycleGoal}
             title={isHindi ? 'डेली टारगेट बदलें' : 'Tap to change daily goal'}
-            className="relative w-12 h-12 shrink-0 flex items-center justify-center cursor-pointer"
+            className="relative w-10 h-10 shrink-0 flex items-center justify-center cursor-pointer"
           >
-            <svg viewBox="0 0 48 48" className="w-12 h-12 -rotate-90" aria-label="Daily study goal ring">
-              <circle
-                cx="24"
-                cy="24"
-                r={ringR}
-                fill="none"
-                stroke="rgba(148,163,184,0.22)"
-                strokeWidth="4.5"
-              />
+            <svg viewBox="0 0 48 48" className="w-10 h-10 -rotate-90" aria-label="Daily study goal ring">
+              <circle cx="24" cy="24" r={ringR} fill="none" stroke="rgba(148,163,184,0.22)" strokeWidth="5" />
               <circle
                 cx="24"
                 cy="24"
                 r={ringR}
                 fill="none"
                 stroke="url(#ssRingGrad)"
-                strokeWidth="4.5"
+                strokeWidth="5"
                 strokeLinecap="round"
                 strokeDasharray={ringC}
                 strokeDashoffset={ringOffset}
@@ -79,8 +72,8 @@ export default function WeeklyChart({
             <span className="absolute text-[12px] font-extrabold tabular-nums">{goalPct}%</span>
           </button>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-bold text-[15px] leading-tight">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h2 className="font-bold text-[14px] leading-tight">
                 {isHindi ? 'पिछले 7 दिन' : 'Last 7 Days'}
               </h2>
               {onChangeGoal && (
@@ -95,7 +88,7 @@ export default function WeeklyChart({
                 </button>
               )}
             </div>
-            <p className="text-[12.5px] tabular-nums truncate mt-0.5" style={{ color: 'var(--text-dim)' }}>
+            <p className="text-[12px] tabular-nums truncate" style={{ color: 'var(--text-dim)' }}>
               {isHindi
                 ? `आज: ${todayMin}/${dailyGoalMin}m · 7 दिन: ${totalMin}m`
                 : `Today: ${todayMin}/${dailyGoalMin}m · 7d: ${totalMin}m`}
@@ -103,7 +96,7 @@ export default function WeeklyChart({
           </div>
         </div>
         <span
-          className="px-2.5 py-1 rounded-full text-[13.5px] font-bold flex items-center gap-1 tabular-nums shrink-0"
+          className="px-2 py-0.5 rounded-full text-[12.5px] font-bold flex items-center gap-1 tabular-nums shrink-0"
           style={{ background: 'rgba(245,158,11,0.14)', color: 'var(--accent-3)' }}
         >
           <Flame className="w-3.5 h-3.5" />
@@ -111,70 +104,41 @@ export default function WeeklyChart({
         </span>
       </div>
 
-      <div className="grid grid-cols-7 gap-1.5 text-center">
-        {days.map((d) => {
-          const active = studyDays.includes(d) || (weeklyMinutes[d] || 0) > 0;
+      {/* One compact 7-day strip — real minutes only, no duplicate tall empty chart */}
+      <div className="grid grid-cols-7 gap-1 text-center">
+        {days.map((d, idx) => {
+          const v = values[idx];
+          const active = studyDays.includes(d) || v > 0;
           const isToday = d === today;
+          const barH = v > 0 ? Math.max(6, Math.round((v / maxVal) * 30)) : 3;
           return (
             <div key={d} className="flex flex-col items-center gap-1">
-              <div
-                className="w-8 h-8 rounded-full flex items-center justify-center text-[12px] font-bold transition-transform"
-                style={{
-                  background: active ? 'var(--accent-grad)' : 'var(--glass-soft)',
-                  color: active ? '#fff' : 'var(--text-dim)',
-                  border: isToday
-                    ? '2px solid var(--accent-1)'
-                    : `1px solid ${active ? 'transparent' : 'var(--glass-border)'}`,
-                  boxShadow: active ? '0 4px 12px rgba(14,165,233,0.25)' : 'none',
-                }}
-              >
-                {active ? <Check className="w-3.5 h-3.5" strokeWidth={3} /> : '·'}
+              <div className="h-[32px] w-full flex items-end justify-center">
+                <div
+                  className="w-6 rounded-full flex items-center justify-center"
+                  style={{
+                    height: barH,
+                    background: active ? 'var(--accent-grad)' : 'rgba(148,163,184,0.26)',
+                    border: isToday && !active ? '1px solid var(--accent-1)' : 'none',
+                  }}
+                  title={`${v}m`}
+                >
+                  {active && <Check className="w-3 h-3 text-white" strokeWidth={3} />}
+                </div>
               </div>
               <span
-                className="text-[12px] font-semibold"
+                className="text-[12px] font-semibold leading-none"
                 style={{ color: isToday ? 'var(--accent-1)' : 'var(--text-dim)' }}
               >
                 {isToday ? (isHindi ? 'आज' : 'Today') : getWeekDayLabel(d)}
+              </span>
+              <span className="text-[12px] tabular-nums leading-none" style={{ color: 'var(--text-dim)' }}>
+                {v > 0 ? `${v}m` : '0m'}
               </span>
             </div>
           );
         })}
       </div>
-
-      <svg
-        viewBox="0 0 280 72"
-        className="w-full h-[72px] overflow-visible"
-        role="img"
-        aria-label="Weekly study minutes"
-      >
-        <defs>
-          <linearGradient id="ssBarGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0ea5e9" />
-            <stop offset="100%" stopColor="#10b981" />
-          </linearGradient>
-        </defs>
-        {days.map((d, idx) => {
-          const v = values[idx];
-          const barH = v > 0 ? Math.max(8, Math.round((v / maxVal) * 48)) : 4;
-          const x = idx * 40 + 11;
-          const y = 54 - barH;
-          return (
-            <g key={d}>
-              <rect
-                x={x}
-                y={y}
-                width="18"
-                height={barH}
-                rx="6"
-                fill={v > 0 ? 'url(#ssBarGrad)' : 'rgba(148,163,184,0.26)'}
-              />
-              <text x={x + 9} y="69" textAnchor="middle" fontSize="9.5" fill="currentColor" opacity="0.62">
-                {v > 0 ? `${v}m` : '·'}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
     </div>
   );
 }

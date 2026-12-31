@@ -146,7 +146,8 @@ test('PDF audit bug fixes: Ray Optics Ch 9, default streak 0, formatted exam dat
   assert.match(app, /buildFullSyllabusChapters/);
   assert.match(app, /mergeAllSubjects/);
   assert.match(app, /formatExamDate\(cd\.targetDate\)/);
-  assert.match(app, /maskEmail\(sessionEmail\)/);
+  assert.doesNotMatch(app, /maskEmail\(sessionEmail\)/);
+  assert.match(app, /Signed in as[\s\S]{0,120}\{sessionEmail\}/);
   assert.match(app, /Start Studying · First Step/);
   assert.match(app, /Freeze: saves your streak automatically/);
   assert.match(app, /u\.xp <= 0/);

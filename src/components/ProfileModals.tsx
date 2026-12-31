@@ -23,7 +23,144 @@ interface ProfileSetupModalProps {
   onClose: () => void;
   onSave: (patch: Partial<UserState>) => Promise<void> | void;
   onChangePassword?: (newPass: string) => Promise<string | null>;
+  onOpenAccount?: () => void;
   onToast: (msg: string) => void;
+}
+
+/** The ONE track selector used by onboarding, Edit Profile and Quick Switch Track. */
+export function TrackSelector({
+  cls,
+  setCls,
+  trackId,
+  setTrackId,
+  stream,
+  setStream,
+  lang,
+  setLang,
+  isHi,
+  compact = false,
+}: {
+  cls: string;
+  setCls: (v: string) => void;
+  trackId: string;
+  setTrackId: (v: string) => void;
+  stream: string;
+  setStream: (v: string) => void;
+  lang: LangMode;
+  setLang: (v: LangMode) => void;
+  isHi: boolean;
+  compact?: boolean;
+}) {
+  const trackOptions = getTrackOptionsForClass(cls);
+  const activeTrack = trackOptions.find((t) => t.id === trackId) || trackOptions[0];
+  const showBoardStreamPicker = isSeniorClass(cls) && !activeTrack.lockedStream;
+  const effectiveStream = activeTrack.lockedStream
+    ? activeTrack.lockedStream
+    : showBoardStreamPicker
+      ? stream || 'PCM'
+      : '';
+  const label = (text: string) => (
+    <div
+      className="text-[13.5px] font-bold uppercase tracking-wider mb-1.5"
+      style={{ color: 'var(--text-dim)' }}
+    >
+      {text}
+    </div>
+  );
+  const btn = compact ? 'glass-btn rounded-xl' : 'glass-btn rounded-2xl';
+  const h = compact ? 'min-h-[42px]' : 'min-h-[44px]';
+  const selected = { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' };
+  const num = compact ? ['1.', '2.', '3.'] : ['1.', '2.', '3.'];
+
+  return (
+    <div className="space-y-4">
+      <div>
+        {label(isHi ? `${num[0]} कक्षा चुनें` : `${num[0]} Select Class`)}
+        <div className="grid grid-cols-3 gap-2">
+          {CLASSES.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => setCls(c)}
+              className={`${btn} ${h} px-2 text-[14px] font-semibold`}
+              style={cls === c ? selected : undefined}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        {label(isHi ? `${num[1]} बोर्ड / परीक्षा चुनें` : `${num[1]} Select Board / Exam`)}
+        <div className="grid grid-cols-2 gap-2">
+          {trackOptions.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setTrackId(opt.id)}
+              className={`${btn} ${compact ? 'min-h-[44px] px-2' : 'min-h-[46px] px-3'} text-[14px] font-bold`}
+              style={activeTrack.id === opt.id ? selected : undefined}
+            >
+              {isHi ? opt.hiLabel : opt.label}
+            </button>
+          ))}
+        </div>
+        {activeTrack.lockedStream && (
+          <div
+            className="mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13.5px] font-semibold"
+            style={{ background: 'var(--pill-active)', color: 'var(--accent-1)' }}
+          >
+            <Lock className="w-3.5 h-3.5" />
+            {isHi
+              ? `${activeTrack.exam} के लिए स्ट्रीम लॉक: ${activeTrack.lockedStream}`
+              : `Stream locked to ${activeTrack.lockedStream} for ${activeTrack.exam}`}
+          </div>
+        )}
+      </div>
+
+      {showBoardStreamPicker && (
+        <div>
+          {label(isHi ? `${num[2]} स्ट्रीम चुनें` : `${num[2]} Select Stream`)}
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+            {STREAMS.map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStream(st)}
+                className={`${btn} ${h} px-1 text-[13.5px] font-semibold`}
+                style={effectiveStream === st ? selected : undefined}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div>
+        {label(isHi ? 'भाषा / माध्यम' : 'Language / Medium')}
+        <div className="grid grid-cols-2 gap-2">
+          {(
+            [
+              { id: 'en', label: 'English' },
+              { id: 'hi', label: 'हिन्दी' },
+            ] as const
+          ).map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setLang(m.id)}
+              className={`${btn} ${h} px-2 text-[14px] font-semibold`}
+              style={lang === m.id ? selected : undefined}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function ProfileSetupModal({
@@ -33,6 +170,7 @@ export function ProfileSetupModal({
   onClose,
   onSave,
   onChangePassword,
+  onOpenAccount,
   onToast,
 }: ProfileSetupModalProps) {
   const [nick, setNick] = useState(user.nickname || 'Student');
@@ -205,135 +343,32 @@ export function ProfileSetupModal({
           {err && <div className="text-[14.5px] font-semibold text-rose-600 mt-1">{err}</div>}
         </div>
 
-        {/* Step 1: Class */}
-        <div>
-          <div
-            className="text-[13.5px] font-bold uppercase tracking-wider mb-1.5"
-            style={{ color: 'var(--text-dim)' }}
-          >
-            {isHi ? '1. कक्षा चुनें' : '1. Select Class'}
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {CLASSES.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setCls(c)}
-                className="glass-btn rounded-2xl min-h-[44px] px-2 text-[14px] font-semibold"
-                style={
-                  cls === c
-                    ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
-                    : undefined
-                }
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        </div>
+        {/* Single shared track selector (Class → Board/Exam → Stream → Medium) */}
+        <TrackSelector
+          cls={cls}
+          setCls={setCls}
+          trackId={trackId}
+          setTrackId={setTrackId}
+          stream={stream}
+          setStream={setStream}
+          lang={lang}
+          setLang={setLang}
+          isHi={isHi}
+        />
 
-        {/* Step 2: Strict Board / Exam Track */}
-        <div>
-          <div
-            className="text-[13.5px] font-bold uppercase tracking-wider mb-1.5"
-            style={{ color: 'var(--text-dim)' }}
-          >
-            {isHi ? '2. बोर्ड / परीक्षा चुनें' : '2. Select Board / Exam'}
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            {trackOptions.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setTrackId(opt.id)}
-                className="glass-btn rounded-2xl min-h-[46px] px-3 text-[14px] font-bold"
-                style={
-                  activeTrack.id === opt.id
-                    ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
-                    : undefined
-                }
-              >
-                {isHi ? opt.hiLabel : opt.label}
-              </button>
-            ))}
-          </div>
-          {activeTrack.lockedStream && (
-            <div
-              className="mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[14px] font-semibold"
-              style={{
-                background: 'var(--pill-active)',
-                color: 'var(--accent-1)',
-                border: '1px solid var(--pill-active-border)',
-              }}
+        {/* Account (email & sign out) — the only place email is shown */}
+        {mode === 'edit' && onOpenAccount && (
+          <div className="pt-3 border-t" style={{ borderColor: 'var(--glass-border)' }}>
+            <button
+              type="button"
+              onClick={onOpenAccount}
+              className="glass-btn w-full rounded-2xl min-h-[44px] text-[14px] font-bold flex items-center justify-center gap-2"
             >
-              <Lock className="w-3.5 h-3.5" />
-              {isHi
-                ? `${activeTrack.exam} के लिए स्ट्रीम लॉक: ${activeTrack.lockedStream}`
-                : `Stream locked to ${activeTrack.lockedStream} for ${activeTrack.exam}`}
-            </div>
-          )}
-        </div>
-
-        {/* Step 3: Stream (ONLY for Class 11/12 Board students) */}
-        {showBoardStreamPicker && (
-          <div>
-            <div
-              className="text-[13.5px] font-bold uppercase tracking-wider mb-1.5"
-              style={{ color: 'var(--text-dim)' }}
-            >
-              {isHi ? '3. स्ट्रीम चुनें' : '3. Select Stream'}
-            </div>
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-              {STREAMS.map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStream(st)}
-                  className="glass-btn rounded-2xl min-h-[44px] px-2 text-[14px] font-semibold"
-                  style={
-                    effectiveStream === st
-                      ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
-                      : undefined
-                  }
-                >
-                  {st}
-                </button>
-              ))}
-            </div>
+              <KeyRound className="w-4 h-4" style={{ color: 'var(--accent-1)' }} />
+              {isHi ? 'खाता (ईमेल / साइन आउट)' : 'Account (Email / Sign Out)'}
+            </button>
           </div>
         )}
-
-        {/* Language / Medium */}
-        <div>
-          <div
-            className="text-[13.5px] font-bold uppercase tracking-wider mb-1.5"
-            style={{ color: 'var(--text-dim)' }}
-          >
-            {isHi ? 'भाषा / माध्यम' : 'Language / Medium'}
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            {(
-              [
-                { id: 'en', label: 'English' },
-                { id: 'hi', label: 'हिन्दी' },
-              ] as const
-            ).map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setLang(m.id)}
-                className="glass-btn rounded-2xl min-h-[44px] px-2 text-[14px] font-semibold"
-                style={
-                  lang === m.id
-                    ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
-                    : undefined
-                }
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-        </div>
 
         {/* Change Password */}
         {mode === 'edit' && hasPasswordAuth && onChangePassword && (
@@ -558,10 +593,9 @@ export function QuickTrackModal({
   const isHi = lang === 'hi';
   const trackOptions = getTrackOptionsForClass(cls);
   const activeTrack = trackOptions.find((t) => t.id === trackId) || trackOptions[0];
-  const showBoardStreamPicker = isSeniorClass(cls) && !activeTrack.lockedStream;
   const effectiveStream = activeTrack.lockedStream
     ? activeTrack.lockedStream
-    : showBoardStreamPicker
+    : isSeniorClass(cls)
       ? stream || 'PCM'
       : '';
 
@@ -609,125 +643,18 @@ export function QuickTrackModal({
         </button>
       </div>
 
-      <div>
-        <div
-          className="text-[13.5px] font-bold uppercase tracking-wider mb-1.5"
-          style={{ color: 'var(--text-dim)' }}
-        >
-          {isHi ? '1. कक्षा' : '1. Class'}
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          {CLASSES.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setCls(c)}
-              className="glass-btn rounded-xl min-h-[42px] text-[14px] font-semibold"
-              style={
-                cls === c
-                  ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
-                  : undefined
-              }
-            >
-              {c}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <div
-          className="text-[13.5px] font-bold uppercase tracking-wider mb-1.5"
-          style={{ color: 'var(--text-dim)' }}
-        >
-          {isHi ? '2. बोर्ड / परीक्षा' : '2. Board / Exam'}
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          {trackOptions.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setTrackId(opt.id)}
-              className="glass-btn rounded-xl min-h-[44px] px-2 text-[14px] font-bold"
-              style={
-                activeTrack.id === opt.id
-                  ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
-                  : undefined
-              }
-            >
-              {isHi ? opt.hiLabel : opt.label}
-            </button>
-          ))}
-        </div>
-        {activeTrack.lockedStream && (
-          <div
-            className="mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13.5px] font-semibold"
-            style={{ background: 'var(--pill-active)', color: 'var(--accent-1)' }}
-          >
-            <Lock className="w-3.5 h-3.5" />
-            {isHi ? `स्ट्रीम लॉक: ${activeTrack.lockedStream}` : `Stream locked: ${activeTrack.lockedStream}`}
-          </div>
-        )}
-      </div>
-
-      {showBoardStreamPicker && (
-        <div>
-          <div
-            className="text-[13.5px] font-bold uppercase tracking-wider mb-1.5"
-            style={{ color: 'var(--text-dim)' }}
-          >
-            {isHi ? '3. स्ट्रीम' : '3. Stream'}
-          </div>
-          <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-            {STREAMS.map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStream(st)}
-                className="glass-btn rounded-xl min-h-[42px] px-1 text-[13.5px] font-semibold"
-                style={
-                  effectiveStream === st
-                    ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
-                    : undefined
-                }
-              >
-                {st}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div>
-        <div
-          className="text-[13.5px] font-bold uppercase tracking-wider mb-1.5"
-          style={{ color: 'var(--text-dim)' }}
-        >
-          {isHi ? 'भाषा' : 'Medium'}
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          {(
-            [
-              { id: 'en', label: 'English' },
-              { id: 'hi', label: 'हिन्दी' },
-            ] as const
-          ).map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => setLang(m.id)}
-              className="glass-btn rounded-xl min-h-[42px] text-[14px] font-semibold"
-              style={
-                lang === m.id
-                  ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
-                  : undefined
-              }
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <TrackSelector
+        cls={cls}
+        setCls={setCls}
+        trackId={trackId}
+        setTrackId={setTrackId}
+        stream={stream}
+        setStream={setStream}
+        lang={lang}
+        setLang={setLang}
+        isHi={isHi}
+        compact
+      />
 
       <div className="grid grid-cols-2 gap-2.5 pt-1">
         <button

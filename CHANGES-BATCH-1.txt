@@ -1,0 +1,222 @@
+STUDYSPHERE — BATCH 1 CHANGES / PROOF
+====================================
+
+COMMIT HASH: 6f3d74a
+PUBLISH / COMMIT LINK: https://github.com/Yuvimix/studysphere-app/commit/6f3d74a
+REPO: https://github.com/Yuvimix/studysphere-app (branch main, 66a54a2 -> 6f3d74a)
+
+--------------------------------------------------------------------
+1) NUMBER-WISE: KYA FIX HUA
+--------------------------------------------------------------------
+
+#11 — Regular Class 11-12 ko Board + JEE/NEET dono milein, PCMB ko JEE+NEET dono
+  * Naya multi-exam track model: UserState.selectedExams, getActiveExams(),
+    getTrackOptionsForClass() ab Class 11/12 ke liye Board+JEE, Board+NEET aur
+    Board+JEE+NEET (PCMB) options deta hai, CBSE aur UP Board dono ke liye.
+  * subjectMatchesTrack / chapterMatchesTrack / mcqMatchesTrack ab active exams
+    ke hisaab se match karte hain (purana strict Board<->JEE/NEET block hata).
+  * getStudentChapters() ek hi master chapter ko duplicate nahi karta; shared
+    Board/JEE/NEET chapter par matchedExams + aliasIds attach hote hain, aur
+    kisi bhi alias se progress count hoti hai.
+  * Countdowns bhi combined track ke sab active exams dikhate hain (purana
+    .slice(0, 1) hata).
+
+#12 — Dropper ko pure PCM, pure PCB ya PCMB mile
+  * Dropper ke liye 3 exact tracks: PCM=JEE, PCB=NEET, PCMB=JEE+NEET.
+  * Dropper ko koi Boards subject/chapter nahi milta; PCMB dropper ko dono
+    JEE + NEET chapters (deduped, 108 chapters) milte hain — pehle ye track
+    exist hi nahi karta tha (0 chapters).
+
+#3 (syllabus percent — "Syllabus percent sirf student ke apne subject par bane")
+  * StudySphereApp.tsx me syllabusMasteredPct ab sirf visibleSubjects aur
+    studentChapters (deduped, apne track ke) par banta hai, poore 985-entry
+    catalog par nahi. Shared chapter kisi bhi alias se mastered ho to 100%
+    tak pahunch sakta hai. Purana Board 11/12 ~37-50% cap khatam.
+  * Subject-wise chapter counts bhi studentChapters se aate hain.
+
+#4 (fake data band — leaderboard, audio time, 15 min read, empty chapter, bookmark)
+  * Fake leaderboard seed names (Riya_12JEE, Kabir_NEET, Ananya_UP, Devansh_9)
+    hata diye; jab tak real data na ho leaderboard honest empty state dikhata hai.
+  * 979 empty catalog chapters se jhootha '15 min read', 'Full NCERT syllabus
+    notes...', 'One-Shot Revision' videoTitle aur '04:00' audioLength hata diye.
+  * 6 sample chapters, cloud.ts fallback, AdminPanel ke draft/save defaults aur
+    notifications ke static 'Just now'/'2h ago' bhi saaf kiye. Audio subtitle
+    ab bina audioUrl ke "Not uploaded yet" / blank duration dikhata hai.
+  * DEFAULT_USER.lastChapterId = '' aur bookmarks = [] (default bookmark band).
+  * Student ko Pro card (proBannerEnabled) ab nahi dikhaya.
+
+#52 (search isolation)
+  * GlobalSearchModal ko sirf track-filtered searchData milta hai:
+    chapters = studentChapters, mcqs = trackMcqs, subjects = visibleSubjects.
+    Kisi doosre track/stream ke chapter ya MCQ search me nahi aate.
+
+#41 — Medium badalne par list sach me badle
+  * Medium toggle ab lang + contentMedium dono badalta hai (top-bar language
+    toggle bhi sync). Chapter titles getChapterDisplayTitle(ch, contentMedium)
+    se Hindi/English badalte hain, Hindi chapters pehle aate hain
+    (getMediumOrderedChapters), UI labels aur search results bhi badalte hain.
+  * Content medium sach me detect hota hai (getChapterContentMedium): jis
+    chapter ka Hindi text upload hai wo 'hi', baaki 'en' — koi fake Hindi
+    content ya Hindi MCQ nahi banaya gaya.
+
+#26 — PYQ alag ho, fake PYQ mat banao
+  * Home "Practice / PYQ" ko alag "PYQ Practice" modal me kiya: sirf verified
+    PYQ (tag === 'PYQ' + 4-digit pyqYear) dikhata hai; abhi verified PYQ 0
+    hain, isliye honest empty state "No verified Previous Year Questions"
+    dikhata hai. "Revise Mistakes" sirf tab dikhta hai jab mistakes ho.
+  * Seed ke 3 fake 'PYQ' tags 'Important' kar diye; bulk MCQ importer ab
+    tag='PYQ' sirf tab lagata hai jab asli 4-digit year + exam diya ho
+    (pyqYear / pyqExam / pyqShift fields add kiye).
+  * Today's Target text ab jhootha "PYQ" claim nahi karta.
+
+#9 + #10 — Subject aur chapter table proof
+  * Neeche dono tables directly final code se generate kiye gaye hain.
+
+--------------------------------------------------------------------
+2) BADLI HUI FILES (11)
+--------------------------------------------------------------------
+  src/lib/types.ts
+  src/lib/utils.ts
+  src/lib/syllabus.ts
+  src/lib/seed.ts
+  src/lib/cloud.ts
+  src/components/StudySphereApp.tsx
+  src/components/ProfileModals.tsx
+  src/components/GlobalSearchModal.tsx
+  src/components/AdminPanel.tsx
+  tests/smoke.test.mjs
+  tests/batch1.test.mjs (naya)
+
+--------------------------------------------------------------------
+3) TEST PROOF
+--------------------------------------------------------------------
+  * node node_modules/typescript/bin/tsc --noEmit  => PASS (0 errors)
+  * node --test tests/smoke.test.mjs tests/batch1.test.mjs => 19/19 PASS
+      - 8 naye Batch 1 runtime tests: #11, #12, fake data, percent,
+        search scope, #41 medium, #26 PYQ, combined countdowns
+      - 11 existing smoke tests (purana fake-leaderboard assertion update hua)
+  * Biome lint (Android ke liye @biomejs/biome@2.6.12 CLI alag se chalaya,
+    repo biome.json 1.9.4 hai): 0 errors; 18 warnings sab pre-existing
+    (globals.css, ChapterReader.tsx:119, StudySphereApp.tsx:432) — hamari
+    nayi/badli hui lines me koi warning nahi.
+  * Biome format check: badli hui 10 files formatted.
+  * npm run build (clean Linux-style build dir
+    /data/data/com.termux/files/home/studysphere-build) =>
+    "Compiled successfully", "Linting and checking validity of types" PASS,
+    6/6 static pages generated.
+  * Note: Android Termux me repo ke andar npm run build / npm run lint
+    Biome 1.9.4 ke Android binary na hone ki wajah se nahi chalte; isliye
+    final build upar wale clean build dir me verify kiya gaya.
+
+--------------------------------------------------------------------
+4) #9 SUBJECT TABLE PROOF (final code se)
+--------------------------------------------------------------------
+Format: Class | Board | Stream | Active exams | Subject count | Subject IDs
+
+Class 9 | CBSE | - | Boards | 6 | math,sci,sst,eng,hin,cs
+Class 10 | CBSE | - | Boards | 6 | math,sci,sst,eng,hin,cs
+Class 11 | CBSE | PCM | Boards | 6 | phy,chem,math,eng,hin,cs
+Class 11 | CBSE | PCB | Boards | 5 | phy,chem,bio,eng,hin
+Class 11 | CBSE | PCMB | Boards+JEE+NEET | 7 | phy,chem,math,bio,eng,hin,cs
+Class 11 | CBSE | Commerce | Boards | 7 | math,eng,hin,cs,acc,bst,eco
+Class 11 | CBSE | Arts | Boards | 7 | eng,hin,eco,hist,geo,pol,soc
+Class 11 | CBSE | PCM | Boards+JEE | 6 | phy,chem,math,eng,hin,cs
+Class 11 | CBSE | PCB | Boards+NEET | 5 | phy,chem,bio,eng,hin
+Class 11 | UP Board | PCM | Boards | 6 | phy,chem,math,eng,hin,cs
+Class 11 | UP Board | PCB | Boards | 5 | phy,chem,bio,eng,hin
+Class 11 | UP Board | PCMB | Boards+JEE+NEET | 7 | phy,chem,math,bio,eng,hin,cs
+Class 11 | UP Board | Commerce | Boards | 7 | math,eng,hin,cs,acc,bst,eco
+Class 11 | UP Board | Arts | Boards | 7 | eng,hin,eco,hist,geo,pol,soc
+Class 11 | UP Board | PCM | Boards+JEE | 6 | phy,chem,math,eng,hin,cs
+Class 11 | UP Board | PCB | Boards+NEET | 5 | phy,chem,bio,eng,hin
+Class 12 | CBSE | PCM | Boards | 6 | phy,chem,math,eng,hin,cs
+Class 12 | CBSE | PCB | Boards | 5 | phy,chem,bio,eng,hin
+Class 12 | CBSE | PCMB | Boards+JEE+NEET | 7 | phy,chem,math,bio,eng,hin,cs
+Class 12 | CBSE | Commerce | Boards | 7 | math,eng,hin,cs,acc,bst,eco
+Class 12 | CBSE | Arts | Boards | 7 | eng,hin,eco,hist,geo,pol,soc
+Class 12 | CBSE | PCM | Boards+JEE | 6 | phy,chem,math,eng,hin,cs
+Class 12 | CBSE | PCB | Boards+NEET | 5 | phy,chem,bio,eng,hin
+Class 12 | UP Board | PCM | Boards | 6 | phy,chem,math,eng,hin,cs
+Class 12 | UP Board | PCB | Boards | 5 | phy,chem,bio,eng,hin
+Class 12 | UP Board | PCMB | Boards+JEE+NEET | 7 | phy,chem,math,bio,eng,hin,cs
+Class 12 | UP Board | Commerce | Boards | 7 | math,eng,hin,cs,acc,bst,eco
+Class 12 | UP Board | Arts | Boards | 7 | eng,hin,eco,hist,geo,pol,soc
+Class 12 | UP Board | PCM | Boards+JEE | 6 | phy,chem,math,eng,hin,cs
+Class 12 | UP Board | PCB | Boards+NEET | 5 | phy,chem,bio,eng,hin
+Dropper | CBSE | PCM | JEE | 3 | phy,chem,math
+Dropper | CBSE | PCB | NEET | 3 | phy,chem,bio
+Dropper | CBSE | PCMB | JEE+NEET | 4 | phy,chem,math,bio
+
+--------------------------------------------------------------------
+5) #10 CHAPTER COUNT TABLE PROOF (final code se, deduped track chapters)
+--------------------------------------------------------------------
+Format: Class | Board | Stream | Active exams | Deduped chapters | Per-subject counts
+
+Class 9 | CBSE | - | Boards | 65 | {"sci":12,"math":12,"sst":20,"eng":12,"hin":4,"cs":5}
+Class 10 | CBSE | - | Boards | 69 | {"sci":13,"math":14,"sst":22,"eng":12,"hin":4,"cs":4}
+Class 11 | CBSE | PCM | Boards | 52 | {"phy":14,"chem":9,"math":14,"eng":8,"hin":4,"cs":3}
+Class 11 | CBSE | PCB | Boards | 54 | {"phy":14,"chem":9,"bio":19,"eng":8,"hin":4}
+Class 11 | CBSE | PCMB | Boards+JEE+NEET | 71 | {"phy":14,"chem":9,"math":14,"bio":19,"eng":8,"hin":4,"cs":3}
+Class 11 | CBSE | Commerce | Boards | 61 | {"math":14,"acc":9,"bst":11,"eco":12,"eng":8,"hin":4,"cs":3}
+Class 11 | CBSE | Arts | Boards | 62 | {"eco":12,"hist":7,"geo":13,"pol":12,"soc":6,"eng":8,"hin":4}
+Class 11 | CBSE | PCM | Boards+JEE | 52 | {"phy":14,"chem":9,"math":14,"eng":8,"hin":4,"cs":3}
+Class 11 | CBSE | PCB | Boards+NEET | 54 | {"phy":14,"chem":9,"bio":19,"eng":8,"hin":4}
+Class 11 | UP Board | PCM | Boards | 52 | {"phy":14,"chem":9,"math":14,"eng":8,"hin":4,"cs":3}
+Class 11 | UP Board | PCB | Boards | 54 | {"phy":14,"chem":9,"bio":19,"eng":8,"hin":4}
+Class 11 | UP Board | PCMB | Boards+JEE+NEET | 71 | {"phy":14,"chem":9,"math":14,"bio":19,"eng":8,"hin":4,"cs":3}
+Class 11 | UP Board | Commerce | Boards | 61 | {"math":14,"acc":9,"bst":11,"eco":12,"eng":8,"hin":4,"cs":3}
+Class 11 | UP Board | Arts | Boards | 62 | {"eco":12,"hist":7,"geo":13,"pol":12,"soc":6,"eng":8,"hin":4}
+Class 11 | UP Board | PCM | Boards+JEE | 52 | {"phy":14,"chem":9,"math":14,"eng":8,"hin":4,"cs":3}
+Class 11 | UP Board | PCB | Boards+NEET | 54 | {"phy":14,"chem":9,"bio":19,"eng":8,"hin":4}
+Class 12 | CBSE | PCM | Boards | 55 | {"phy":14,"chem":10,"math":13,"eng":11,"hin":4,"cs":3}
+Class 12 | CBSE | PCB | Boards | 52 | {"phy":14,"chem":10,"bio":13,"eng":11,"hin":4}
+Class 12 | CBSE | PCMB | Boards+JEE+NEET | 72 | {"phy":15,"chem":11,"math":14,"bio":14,"eng":11,"hin":4,"cs":3}
+Class 12 | CBSE | Commerce | Boards | 64 | {"math":13,"acc":10,"bst":11,"eco":12,"eng":11,"hin":4,"cs":3}
+Class 12 | CBSE | Arts | Boards | 67 | {"eco":12,"hist":12,"geo":10,"pol":12,"soc":6,"eng":11,"hin":4}
+Class 12 | CBSE | PCM | Boards+JEE | 57 | {"phy":15,"chem":10,"math":14,"eng":11,"hin":4,"cs":3}
+Class 12 | CBSE | PCB | Boards+NEET | 54 | {"phy":14,"chem":11,"bio":14,"eng":11,"hin":4}
+Class 12 | UP Board | PCM | Boards | 55 | {"phy":14,"chem":10,"math":13,"eng":11,"hin":4,"cs":3}
+Class 12 | UP Board | PCB | Boards | 52 | {"phy":14,"chem":10,"bio":13,"eng":11,"hin":4}
+Class 12 | UP Board | PCMB | Boards+JEE+NEET | 73 | {"phy":16,"chem":11,"math":14,"bio":14,"eng":11,"hin":4,"cs":3}
+Class 12 | UP Board | Commerce | Boards | 64 | {"math":13,"acc":10,"bst":11,"eco":12,"eng":11,"hin":4,"cs":3}
+Class 12 | UP Board | Arts | Boards | 67 | {"eco":12,"hist":12,"geo":10,"pol":12,"soc":6,"eng":11,"hin":4}
+Class 12 | UP Board | PCM | Boards+JEE | 58 | {"phy":16,"chem":10,"math":14,"eng":11,"hin":4,"cs":3}
+Class 12 | UP Board | PCB | Boards+NEET | 55 | {"phy":15,"chem":11,"bio":14,"eng":11,"hin":4}
+Dropper | CBSE | PCM | JEE | 74 | {"phy":28,"chem":19,"math":27}
+Dropper | CBSE | PCB | NEET | 79 | {"phy":28,"chem":19,"bio":32}
+Dropper | CBSE | PCMB | JEE+NEET | 108 | {"phy":29,"chem":20,"math":27,"bio":32}
+
+Catalog base (unchanged counts): 985 entries = Boards 832 + JEE 74 + NEET 79;
+by class Class 9=130, Class 10=138, Class 11=361, Class 12=356;
+979 empty chapters, 6 sample chapters, 6 seed MCQs (0 PYQ), 4 flashcards.
+
+--------------------------------------------------------------------
+6) KYA BAKI RAHA (imandaari se)
+--------------------------------------------------------------------
+  * #6 "Learn More" toast / Streak 1 day + 0 minute study: intentionally
+    NOT fixed (user ke order me nahi tha).
+  * Real content upload abhi baaki hai: 979 chapters me notes/PDF/video/audio
+    nahi hain; seed me sirf 6 sample chapters, 6 MCQs, 4 flashcards hain.
+    Isliye fake PDF, fake video link, fake MCQ, fake Hindi MCQ ya fake PYQ
+    nahi banaye gaye. #41 me Hindi title/order/UI real hai, par Hindi chapter
+    content upload hone par hi dikhega. #26 PYQ tab tak khali rahega jab tak
+    asli PYQ (year/exam/shift ke saath) upload na ho.
+  * Baaki checklist items jo Batch 1 me nahi aaye:
+    #13 Optional subject chunna, #14 Subject-wise menu, #16 Session tag,
+    #18 Track ke do selector, #21 Saved me Mistakes, #25 Upar teer aur dot,
+    #27 Board exam countdown (date real hone par), #29 Aaj ka target aur
+    revision due, #30 Timer se bina padhe XP, #32 Home screen lambi,
+    #33 Level XP card khali jagah, #34 Weekly Activity bada aur khali,
+    #35 Chapter ka naam kata hua, #36 Exam date format, #37 Profile me email,
+    #40 Launch ka baki kaam, #42 Naye student ka pehla task,
+    #44 Weekly goal badalna, #45 Weekly din aur 0 percent label,
+    #46 Timer subject pause aur screen lock, #47 Continue card me subject naam,
+    #48 Study Saved ke do shortcut, #49 Achievement progress,
+    #50 Weekly leaderboard (real users aane par), #51 Avatar aur poora naam,
+    #53 Exam date session aur custom date, #54 Track badalne ki warning,
+    #55 Galti report karna, #56 Offline download, #57 Dusre phone sync,
+    #58 Delete account / privacy data export, #59 Bada font layout,
+    #60 Doubt aur help ka rasta.
+  * #1/#2/#17/#19/#28/#31/#38/#52 me se jo fake-data/label/scoping hissa
+    Batch 1 ke andar tha wo upar fix hua; real backend leaderboard aur real
+    user data aane par baaki behaviour verify karna hoga.

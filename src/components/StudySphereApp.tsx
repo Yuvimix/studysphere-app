@@ -82,7 +82,6 @@ import {
   getLevelInfo,
   getMediumOrderedChapters,
   getTodayKey,
-  maskEmail,
   mcqMatchesTrack,
   mergeDefaultCountdowns,
   sanitizeHttpsUrl,
@@ -254,7 +253,6 @@ export default function StudySphereApp() {
   const [authPassword, setAuthPassword] = useState('');
   const [recoveryPassword, setRecoveryPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [showFullEmail, setShowFullEmail] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -1815,46 +1813,6 @@ export default function StudySphereApp() {
           </div>
         </header>
 
-        {/* Swipe indicator */}
-        <div
-          className="flex items-center justify-between px-1.5 mb-2 text-[12px] shrink-0"
-          style={{ color: 'var(--text-dim)' }}
-        >
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => goTab((tabIdx + 3) % 4)}
-              className="glass-btn w-7 h-7 rounded-full flex items-center justify-center"
-              aria-label="Previous tab"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <span className="font-semibold px-1" style={{ color: 'var(--text-sub)' }}>
-              {isHindi ? NAV_ITEMS[tabIdx].hi : NAV_ITEMS[tabIdx].en}
-            </span>
-            <button
-              onClick={() => goTab((tabIdx + 1) % 4)}
-              className="glass-btn w-7 h-7 rounded-full flex items-center justify-center"
-              aria-label="Next tab"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="flex items-center gap-1">
-            {NAV_ITEMS.map((it, i) => (
-              <button
-                key={it.id}
-                onClick={() => goTab(i)}
-                className="h-1.5 rounded-full transition-all duration-300 border-0 cursor-pointer"
-                style={{
-                  width: i === tabIdx ? 18 : 6,
-                  background: i === tabIdx ? 'var(--accent-1)' : 'rgba(148,163,184,0.42)',
-                }}
-                aria-label={it.en}
-              />
-            ))}
-          </div>
-        </div>
-
         {/* Skeleton Loading Bar while cloud syncs */}
         {isSyncing && (
           <div className="grid grid-cols-3 gap-2 mb-2 shrink-0">
@@ -1894,88 +1852,117 @@ export default function StudySphereApp() {
               {/* ================= HOME ================= */}
               {activeTab === 'home' && (
                 <>
-                  {/* Hero Card */}
-                  <div className="glass rounded-[26px] p-4 sm:p-5">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 mb-2">
-                          <button
-                            type="button"
-                            onClick={() => setModal('quickTrack')}
-                            className="text-[14px] font-bold px-3 py-1 rounded-full cursor-pointer flex items-center gap-1"
-                            style={{
-                              background: 'var(--pill-active)',
-                              border: '1px solid var(--pill-active-border)',
-                              color: 'var(--accent-1)',
-                            }}
-                          >
-                            {trackLabel}
-                            <ChevronDown className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={openShareStreak}
-                            className="text-[14px] font-bold px-3 py-1 rounded-full flex items-center gap-1.5 cursor-pointer tabular-nums"
-                            style={{
-                              background: 'rgba(245,158,11,0.14)',
-                              color: 'var(--accent-3)',
-                              border: '1px solid rgba(245,158,11,0.32)',
-                            }}
-                          >
-                            <Flame className="w-3.5 h-3.5" />
-                            {user.streak} {isHindi ? 'दिन' : 'day'} <Share2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                        <h1 className="text-[22px] sm:text-[26px] font-bold leading-tight">
-                          {isHindi ? `नमस्ते, ${user.nickname}` : `Namaste, ${user.nickname}`}
-                        </h1>
-                        <p className="text-[14.5px] mt-1 tabular-nums" style={{ color: 'var(--text-sub)' }}>
-                          {isHindi
-                            ? `सिलेबस पूर्ण: ${syllabusMasteredPct}%`
-                            : `Syllabus complete: ${syllabusMasteredPct}%`}
-                        </p>
+                  {/* Your subjects right up top — tap to open directly in Study */}
+                  <div className="glass rounded-[20px] px-3.5 py-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="text-[13px] font-bold uppercase tracking-wide"
+                        style={{ color: 'var(--text-dim)' }}
+                      >
+                        {isHindi ? 'आपके विषय' : 'Your Subjects'}
+                      </span>
+                      <span
+                        className="text-[12.5px] font-semibold tabular-nums"
+                        style={{ color: 'var(--text-dim)' }}
+                      >
+                        {visibleSubjects.length}
+                      </span>
+                    </div>
+                    <div className="flex gap-1.5 overflow-x-auto pb-0.5 scroll-pane">
+                      {visibleSubjects.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => {
+                            setMenuChapterId(null);
+                            setActiveSubjectId(s.id);
+                            goTab(1);
+                          }}
+                          className="glass-btn rounded-full px-3 min-h-[34px] text-[13px] font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5"
+                        >
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ background: s.grad }}
+                            aria-hidden="true"
+                          />
+                          {isHindi ? s.hiName : s.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Compact Hero Card: greeting + one tight Level/XP bar (no empty tiles) */}
+                  <div className="glass rounded-[24px] p-3.5 sm:p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setModal('quickTrack')}
+                          className="text-[13.5px] font-bold px-3 py-1 rounded-full cursor-pointer flex items-center gap-1"
+                          style={{
+                            background: 'var(--pill-active)',
+                            border: '1px solid var(--pill-active-border)',
+                            color: 'var(--accent-1)',
+                          }}
+                        >
+                          {trackLabel}
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={openShareStreak}
+                          className="text-[13.5px] font-bold px-3 py-1 rounded-full flex items-center gap-1.5 cursor-pointer tabular-nums"
+                          style={{
+                            background: 'rgba(245,158,11,0.14)',
+                            color: 'var(--accent-3)',
+                            border: '1px solid rgba(245,158,11,0.32)',
+                          }}
+                        >
+                          <Flame className="w-3.5 h-3.5" />
+                          {user.streak} {isHindi ? 'दिन' : 'day'} <Share2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                      <div className="flex items-center gap-2.5 shrink-0">
-                        <div className="glass-tile rounded-2xl px-4 py-2.5 text-center min-w-[84px]">
-                          <div className="text-[13.5px] font-semibold" style={{ color: 'var(--text-dim)' }}>
-                            {isHindi ? 'लेवल' : 'Level'}
-                          </div>
-                          <div
-                            className="text-[22px] font-extrabold tabular-nums leading-tight"
-                            style={{ color: 'var(--accent-1)' }}
-                          >
-                            {levelInfo.level}
-                          </div>
-                        </div>
-                        <div className="glass-tile rounded-2xl px-4 py-2.5 text-center min-w-[96px]">
-                          <div className="text-[13.5px] font-semibold" style={{ color: 'var(--text-dim)' }}>
-                            {isHindi ? 'कुल XP' : 'XP'}
-                          </div>
-                          <div
-                            className="text-[22px] font-extrabold tabular-nums leading-tight"
-                            style={{ color: 'var(--accent-2)' }}
-                          >
-                            {user.xp}
-                          </div>
-                        </div>
+                      <div
+                        className="text-[13.5px] font-extrabold tabular-nums flex items-center gap-2 shrink-0"
+                        style={{ color: 'var(--text-main)' }}
+                      >
+                        <span style={{ color: 'var(--accent-1)' }}>
+                          {isHindi ? 'लेवल' : 'Lv'} {levelInfo.level}
+                        </span>
+                        <span style={{ color: 'var(--text-dim)' }}>·</span>
+                        <span style={{ color: 'var(--accent-2)' }}>{user.xp} XP</span>
                       </div>
                     </div>
-                    <div className="mt-4 pt-3 border-t" style={{ borderColor: 'var(--glass-border)' }}>
-                      <div className="flex justify-between text-[13.5px] mb-1.5">
-                        <span className="font-semibold" style={{ color: 'var(--text-sub)' }}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h1 className="text-[20px] sm:text-[22px] font-bold leading-tight">
+                        {isHindi ? `नमस्ते, ${user.nickname}` : `Namaste, ${user.nickname}`}
+                      </h1>
+                      <span
+                        className="text-[13px] font-bold tabular-nums shrink-0"
+                        style={{ color: 'var(--text-sub)' }}
+                      >
+                        {isHindi ? `सिलेबस ${syllabusMasteredPct}%` : `Syllabus ${syllabusMasteredPct}%`}
+                      </span>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[12.5px]">
+                        <span className="font-semibold truncate" style={{ color: 'var(--text-sub)' }}>
                           {levelInfo.title}
                         </span>
-                        <span className="font-bold tabular-nums">
-                          {levelInfo.into} / 100 XP → Lv {levelInfo.level + 1}
+                        <span
+                          className="font-bold tabular-nums shrink-0"
+                          style={{ color: 'var(--text-dim)' }}
+                        >
+                          {levelInfo.into}/100 XP → Lv {levelInfo.level + 1}
                         </span>
                       </div>
-                      <div className="h-2.5 rounded-full overflow-hidden bg-slate-400/20">
+                      <div className="h-2 rounded-full overflow-hidden bg-slate-400/20">
                         <div className="xp-fill h-full rounded-full" style={{ width: `${levelInfo.pct}%` }} />
                       </div>
                     </div>
                   </div>
 
-                  {/* Single Matching Exam Countdown */}
+                  {/* All matching exam countdowns for active exams */}
                   {visibleCountdowns.map((cd) => (
                     <div
                       key={cd.id}
@@ -2010,8 +1997,8 @@ export default function StudySphereApp() {
                     </div>
                   ))}
 
-                  {/* Primary Home Shortcuts: Study + Saved & Downloads */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {/* The ONLY Study + Saved & Downloads shortcut pair */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -2019,19 +2006,19 @@ export default function StudySphereApp() {
                         setActiveSubjectId(null);
                         goTab(1);
                       }}
-                      className="glass-tile rounded-[24px] p-5 flex items-center justify-between gap-3 text-left"
+                      className="glass-tile rounded-[20px] p-3.5 flex items-center justify-between gap-3 text-left"
                     >
-                      <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0">
                         <div
-                          className="w-12 h-12 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-sm"
+                          className="w-10 h-10 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-sm"
                           style={{ background: 'var(--accent-grad)' }}
                         >
-                          <BookOpen className="w-6 h-6" />
+                          <BookOpen className="w-5 h-5" />
                         </div>
-                        <div className="min-w-0">
-                          <div className="font-bold text-[18px]">{isHindi ? 'पढ़ाई (Study)' : 'Study'}</div>
-                          <div className="text-[14px]" style={{ color: 'var(--text-sub)' }}>
-                            {visibleSubjects.length} {isHindi ? 'विषय · सभी चैप्टर' : 'subjects · all chapters'}
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="font-bold text-[16px]">{isHindi ? 'पढ़ाई (Study)' : 'Study'}</div>
+                          <div className="text-[13px] leading-snug" style={{ color: 'var(--text-sub)' }}>
+                            {visibleSubjects.map((s) => (isHindi ? s.hiName : s.name)).join(', ')}
                           </div>
                         </div>
                       </div>
@@ -2044,20 +2031,20 @@ export default function StudySphereApp() {
                         setSavedFilter('all');
                         goTab(2);
                       }}
-                      className="glass-tile rounded-[24px] p-5 flex items-center justify-between gap-3 text-left"
+                      className="glass-tile rounded-[20px] p-3.5 flex items-center justify-between gap-3 text-left"
                     >
-                      <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0">
                         <div
-                          className="w-12 h-12 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-sm"
+                          className="w-10 h-10 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-sm"
                           style={{ background: 'linear-gradient(135deg,#059669,#0d9488)' }}
                         >
-                          <Bookmark className="w-6 h-6" />
+                          <Bookmark className="w-5 h-5" />
                         </div>
                         <div className="min-w-0">
-                          <div className="font-bold text-[18px]">
+                          <div className="font-bold text-[16px]">
                             {isHindi ? 'सेव्ड और डाउनलोड' : 'Saved & Downloads'}
                           </div>
-                          <div className="text-[14px] tabular-nums" style={{ color: 'var(--text-sub)' }}>
+                          <div className="text-[13px] tabular-nums" style={{ color: 'var(--text-sub)' }}>
                             {user.bookmarks.length + offlineItems.length} {isHindi ? 'सेव्ड' : 'saved'} ·{' '}
                             {user.mistakeIds.length} {isHindi ? 'गलतियाँ' : 'mistakes'}
                           </div>
@@ -2155,7 +2142,7 @@ export default function StudySphereApp() {
                                     ? 'जहाँ छोड़ा था वहीं से जारी रखें'
                                     : 'Continue Studying'}
                               </div>
-                              <div className="font-bold text-[16px] truncate">
+                              <div className="font-bold text-[16px] leading-snug line-clamp-2">
                                 {getChapterDisplayTitle(resumeChapter, contentMedium)}
                               </div>
                               <div className="text-[13.5px] truncate" style={{ color: 'var(--text-dim)' }}>
@@ -2198,34 +2185,6 @@ export default function StudySphereApp() {
                       onRecordMinutes={recordLocalStudyMinutes}
                     />
                   </div>
-
-                  {/* Quick Formula Flashcards Shortcut */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFlashFlipped(false);
-                      setModal('flash');
-                    }}
-                    className="w-full glass-tile rounded-[22px] p-4 flex items-center justify-between gap-3.5 text-left"
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div
-                        className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
-                        style={{ background: 'rgba(245,158,11,0.16)', color: 'var(--accent-3)' }}
-                      >
-                        <Sparkles className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="font-bold text-[16px]">
-                          {isHindi ? 'फ़ॉर्मूला फ़्लैशकार्ड' : 'Formula Flashcards'}
-                        </div>
-                        <div className="text-[13.5px] tabular-nums" style={{ color: 'var(--text-dim)' }}>
-                          {data.flashcards.length} {isHindi ? 'कार्ड रिवीज़न के लिए' : 'cards ready to revise'}
-                        </div>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-5 h-5 shrink-0" style={{ color: 'var(--text-dim)' }} />
-                  </button>
                 </>
               )}
 
@@ -2434,7 +2393,7 @@ export default function StudySphereApp() {
                                     )}
                                   </div>
                                   <div className="min-w-0">
-                                    <div className="font-bold text-[16px] leading-snug">
+                                    <div className="font-bold text-[16px] leading-snug line-clamp-2">
                                       {getChapterDisplayTitle(ch, contentMedium)}
                                     </div>
                                     <div
@@ -2556,7 +2515,7 @@ export default function StudySphereApp() {
                             {menuChapter.num} · {menuChapter.classLevel} ·{' '}
                             {menuChapter.matchedExams?.join(' + ') || menuChapter.examFocus}
                           </div>
-                          <h2 className="font-bold text-[21px] leading-snug mt-0.5">
+                          <h2 className="font-bold text-[21px] leading-snug line-clamp-2 mt-0.5">
                             {getChapterDisplayTitle(menuChapter, contentMedium)}
                           </h2>
                         </div>
@@ -2842,7 +2801,7 @@ export default function StudySphereApp() {
                                   onClick={() => openChapterMenu(ch.id)}
                                   className="min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer"
                                 >
-                                  <div className="font-bold text-[15.5px] truncate">
+                                  <div className="font-bold text-[15.5px] leading-snug line-clamp-2">
                                     {getChapterDisplayTitle(ch, contentMedium)}
                                   </div>
                                   <div className="text-[14.5px]" style={{ color: 'var(--text-dim)' }}>
@@ -2949,7 +2908,7 @@ export default function StudySphereApp() {
                                     onClick={() => openChapter(rec.chapterId, sec.tab)}
                                     className="min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer"
                                   >
-                                    <div className="font-bold text-[15.5px] truncate">
+                                    <div className="font-bold text-[15.5px] leading-snug line-clamp-2">
                                       {isHindi ? rec.hiTitle || rec.title : rec.title}
                                     </div>
                                     <div
@@ -3221,52 +3180,30 @@ export default function StudySphereApp() {
                         <div className="text-[13.5px] truncate" style={{ color: 'var(--text-sub)' }}>
                           {trackLabel}
                         </div>
-                        <div
-                          className="text-[12.5px] font-semibold mt-0.5 flex flex-wrap items-center gap-1.5"
-                          style={{ color: 'var(--accent-2)' }}
-                        >
-                          {isSupabaseConfigured ? (
-                            sessionEmail ? (
-                              <>
-                                <span>
-                                  {isHindi ? 'साइन इन:' : 'Signed in:'}{' '}
-                                  {showFullEmail ? sessionEmail : maskEmail(sessionEmail)}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => setShowFullEmail((v) => !v)}
-                                  className="underline bg-transparent border-0 p-0 cursor-pointer text-[12px] font-bold"
-                                  style={{ color: 'var(--text-dim)' }}
-                                >
-                                  {showFullEmail ? (isHindi ? 'छुपाएँ' : 'Hide') : isHindi ? 'देखें' : 'Show'}
-                                </button>
-                              </>
-                            ) : (
-                              'Tap Sign In to sync across devices'
-                            )
-                          ) : (
-                            'Local Mode · Demo Data'
-                          )}
-                        </div>
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2 shrink-0">
-                      <button
-                        onClick={() => setModal('editProfile')}
-                        className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-bold flex items-center gap-1.5"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        Edit Profile
-                      </button>
+                      {/* One merged entry: Profile <-> Account (email lives only inside Account) */}
                       <button
                         onClick={() => {
-                          setAuthError('');
-                          setAuthMsg('');
-                          setModal('auth');
+                          if (sessionEmail) {
+                            setModal('editProfile');
+                          } else {
+                            setAuthError('');
+                            setAuthMsg('');
+                            setModal('auth');
+                          }
                         }}
-                        className="primary-btn rounded-full px-4 min-h-[40px] text-[13.5px] font-bold"
+                        className="primary-btn rounded-full px-4 min-h-[40px] text-[13.5px] font-bold flex items-center gap-1.5"
                       >
-                        {sessionEmail ? 'Account' : 'Sign In'}
+                        <Edit3 className="w-3.5 h-3.5" />
+                        {sessionEmail
+                          ? isHindi
+                            ? 'प्रोफ़ाइल और खाता'
+                            : 'Edit Profile & Account'
+                          : isHindi
+                            ? 'खाता / साइन इन'
+                            : 'Account / Sign In'}
                       </button>
                       {canSeeAdmin && (
                         <button
@@ -4128,6 +4065,11 @@ export default function StudySphereApp() {
                   user={user}
                   hasPasswordAuth={Boolean(sessionUserId && sessionProvider === 'email')}
                   onClose={() => setModal('none')}
+                  onOpenAccount={() => {
+                    setAuthError('');
+                    setAuthMsg('');
+                    setModal('auth');
+                  }}
                   onSave={async (patch) => {
                     try {
                       localStorage.setItem(getOnboardedKey(sessionUserId), '1');

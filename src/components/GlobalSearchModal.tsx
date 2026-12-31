@@ -119,7 +119,7 @@ export default function GlobalSearchModal({
                       className="w-full text-left rounded-2xl px-3.5 py-2.5 glass-btn flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <div className="font-bold text-[14.5px] truncate">
+                        <div className="font-bold text-[14.5px] leading-snug line-clamp-2">
                           {c.num}: {isHindi ? c.hiTitle : c.title}
                         </div>
                         <div className="text-[12px] truncate" style={{ color: 'var(--text-dim)' }}>
