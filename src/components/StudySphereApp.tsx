@@ -53,7 +53,6 @@ import type {
   AppSettings,
   Chapter,
   ChapterTab,
-  ContentTag,
   ExamCountdown,
   Flashcard,
   LeaderboardEntry,
@@ -64,7 +63,6 @@ import type {
 } from '@/lib/types';
 import {
   ADMIN_EMAIL,
-  CONTENT_TAGS,
   chapterMatchesTrack,
   computeLocalStreakUpdate,
   countdownMatchesTrack,
@@ -102,14 +100,12 @@ import {
   Flame,
   HardDrive,
   Headphones,
-  HelpCircle,
   Home,
   Layers,
   Lock,
   LogOut,
   Moon,
   Play,
-  RotateCcw,
   Search,
   Send,
   Share2,
@@ -117,7 +113,6 @@ import {
   Snowflake,
   Sparkles,
   Sun,
-  Timer,
   Trash2,
   Trophy,
   User,
@@ -195,17 +190,14 @@ export default function StudySphereApp() {
   const [showGlobalSearch, setShowGlobalSearch] = useState(false);
   const [modal, setModal] = useState<ModalKind>('none');
 
-  // Track & filter toggles
-  const [showAllTracks, setShowAllTracks] = useState(false);
-  const [tagFilter, setTagFilter] = useState<'All' | ContentTag>('All');
+  // Filter state
   const [searchQuery, setSearchQuery] = useState('');
-  const [savedOnly, setSavedOnly] = useState(false);
 
   // Leaderboard filter
   const [lbScope, setLbScope] = useState<'all' | 'track'>('all');
   const [remoteBoard, setRemoteBoard] = useState<LeaderboardEntry[] | null>(null);
 
-  // Quiz & Timed Mock Test state
+  // Mistake revision state
   const [mistakeMode, setMistakeMode] = useState(false);
   const [mistakeSubject, setMistakeSubject] = useState<string>('all');
   const [quizIdx, setQuizIdx] = useState(0);
@@ -214,16 +206,11 @@ export default function StudySphereApp() {
   const [quizDone, setQuizDone] = useState(false);
   const [quizGrading, setQuizGrading] = useState(false);
   const [quizShake, setQuizShake] = useState(false);
-  const [quizHistory, setQuizHistory] = useState<
-    { mcq: McqItem; picked: number; correctIndex: number; isCorrect: boolean; explanation: string }[]
-  >([]);
   const [quizGraded, setQuizGraded] = useState<{
     isCorrect: boolean;
     correctIndex: number;
     explanation: string;
   } | null>(null);
-  const [mockMinutes, setMockMinutes] = useState(0); // 0 = untimed practice
-  const [mockSecLeft, setMockSecLeft] = useState(0);
 
   // Flashcards state
   const [flashIdx, setFlashIdx] = useState(0);
@@ -748,22 +735,6 @@ export default function StudySphereApp() {
     [sessionUserId, activeChapterId],
   );
 
-  // Timed Mini Mock Test countdown
-  useEffect(() => {
-    if (mockMinutes <= 0 || quizDone || mockSecLeft <= 0) return;
-    const id = window.setInterval(() => {
-      setMockSecLeft((s) => {
-        if (s <= 1) {
-          setQuizDone(true);
-          toast('Time up — test submitted.');
-          return 0;
-        }
-        return s - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [mockMinutes, quizDone, mockSecLeft, toast]);
-
   const goTab = useCallback(
     (next: number) => {
       const clamped = Math.max(0, Math.min(NAV_ITEMS.length - 1, next));
@@ -831,19 +802,11 @@ export default function StudySphereApp() {
 
   // Track-filtered Subjects, Countdowns, Chapters, MCQs, Notifications
   const visibleSubjects = useMemo(() => {
-    if (showAllTracks) return data.subjects;
     const filtered = data.subjects.filter((s) =>
       subjectMatchesTrack(s, user.selectedBoard, user.selectedClass, user.selectedStream, user.selectedExam),
     );
     return filtered.length > 0 ? filtered : data.subjects;
-  }, [
-    data.subjects,
-    showAllTracks,
-    user.selectedBoard,
-    user.selectedClass,
-    user.selectedStream,
-    user.selectedExam,
-  ]);
+  }, [data.subjects, user.selectedBoard, user.selectedClass, user.selectedStream, user.selectedExam]);
 
   const visibleCountdowns = useMemo(() => {
     const filtered = data.countdowns.filter((cd) =>
@@ -869,9 +832,7 @@ export default function StudySphereApp() {
   const filteredChapters = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     return data.chapters.filter((c) => {
-      if (c.published === false) return false;
       if (
-        !showAllTracks &&
         !chapterMatchesTrack(
           c,
           user.selectedBoard,
@@ -883,8 +844,6 @@ export default function StudySphereApp() {
         return false;
       }
       if (activeSubjectId && c.subjectId !== activeSubjectId) return false;
-      if (tagFilter !== 'All' && (c.tag || 'Standard') !== tagFilter) return false;
-      if (savedOnly && !user.bookmarks.includes(c.id)) return false;
       if (!q) return true;
       return (
         c.title.toLowerCase().includes(q) ||
@@ -895,16 +854,12 @@ export default function StudySphereApp() {
     });
   }, [
     data.chapters,
-    showAllTracks,
     user.selectedBoard,
     user.selectedClass,
     user.selectedStream,
     user.selectedExam,
     activeSubjectId,
-    tagFilter,
-    savedOnly,
     searchQuery,
-    user.bookmarks,
   ]);
 
   const activeChapter = useMemo(
@@ -988,28 +943,13 @@ export default function StudySphereApp() {
       if (mistakeSubject !== 'all') base = base.filter((m) => m.subjectId === mistakeSubject);
       return base;
     }
-    if (!showAllTracks) {
-      const trackFiltered = base.filter(
-        (m) =>
-          (m.board === 'All' || m.board === user.selectedBoard) &&
-          (m.classLevel === 'All' || m.classLevel === user.selectedClass),
-      );
-      if (trackFiltered.length > 0) base = trackFiltered;
-    }
-    if (tagFilter !== 'All') {
-      base = base.filter((m) => (m.tag || 'Standard') === tagFilter);
-    }
-    return base;
-  }, [
-    data.mcqs,
-    mistakeMode,
-    mistakeSubject,
-    user.mistakeIds,
-    showAllTracks,
-    user.selectedBoard,
-    user.selectedClass,
-    tagFilter,
-  ]);
+    const trackFiltered = base.filter(
+      (m) =>
+        (m.board === 'All' || m.board === user.selectedBoard) &&
+        (m.classLevel === 'All' || m.classLevel === user.selectedClass),
+    );
+    return trackFiltered.length > 0 ? trackFiltered : base;
+  }, [data.mcqs, mistakeMode, mistakeSubject, user.mistakeIds, user.selectedBoard, user.selectedClass]);
 
   const syllabusMasteredPct = useMemo(() => {
     const relevant = data.chapters.filter(
@@ -1148,16 +1088,6 @@ export default function StudySphereApp() {
       setQuizGraded(graded);
       setQuizPicked(oi);
       if (graded.isCorrect) setQuizScore((s) => s + 1);
-      setQuizHistory((prev) => [
-        ...prev,
-        {
-          mcq: item,
-          picked: oi,
-          correctIndex: graded.correctIndex,
-          isCorrect: graded.isCorrect,
-          explanation: graded.explanation,
-        },
-      ]);
       return;
     }
 
@@ -1165,16 +1095,6 @@ export default function StudySphereApp() {
     setQuizPicked(oi);
     const isRight = oi === item.correctIndex;
     if (isRight) setQuizScore((s) => s + 1);
-    setQuizHistory((prev) => [
-      ...prev,
-      {
-        mcq: item,
-        picked: oi,
-        correctIndex: item.correctIndex,
-        isCorrect: isRight,
-        explanation: item.explanation,
-      },
-    ]);
     handleAnswerMcq(item, isRight);
   };
 
@@ -1192,16 +1112,13 @@ export default function StudySphereApp() {
     }
   };
 
-  const resetQuiz = (forMistakes?: boolean, timedMin = 0) => {
+  const resetQuiz = (forMistakes?: boolean, _timedMin = 0) => {
     if (typeof forMistakes === 'boolean') setMistakeMode(forMistakes);
     setQuizIdx(0);
     setQuizPicked(null);
     setQuizGraded(null);
     setQuizScore(0);
-    setQuizHistory([]);
     setQuizDone(false);
-    setMockMinutes(timedMin);
-    setMockSecLeft(timedMin * 60);
   };
 
   const handleGoogleSignIn = async () => {
@@ -1718,8 +1635,8 @@ export default function StudySphereApp() {
         )}
 
         {/* Top Bar */}
-        <header className="glass rounded-[22px] px-3 py-2 mb-2 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
+        <header className="glass rounded-[22px] px-2.5 sm:px-3 py-2 mb-2 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <div
               className="md:hidden w-8 h-8 rounded-xl flex items-center justify-center text-white shrink-0"
               style={{ background: 'var(--accent-grad)' }}
@@ -1728,10 +1645,10 @@ export default function StudySphereApp() {
             </div>
             <button
               onClick={() => setModal('quickTrack')}
-              className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-semibold flex items-center gap-1.5 truncate max-w-[235px] sm:max-w-[340px]"
+              className="glass-btn rounded-full px-2.5 sm:px-3.5 min-h-[38px] sm:min-h-[40px] text-[13px] sm:text-[13.5px] font-semibold flex items-center gap-1 sm:gap-1.5 min-w-0 max-w-[200px] sm:max-w-[340px]"
             >
-              <span>{user.avatar || '🎓'}</span>
-              <span className="truncate">
+              <span className="shrink-0">{user.avatar || '🎓'}</span>
+              <span className="truncate whitespace-nowrap">
                 {formatShortTrack(
                   user.selectedClass,
                   user.selectedBoard,
@@ -1739,14 +1656,14 @@ export default function StudySphereApp() {
                   user.selectedExam,
                 )}
               </span>
-              <ChevronDown className="w-4 h-4 opacity-60 shrink-0" />
+              <ChevronDown className="w-3.5 h-3.5 opacity-60 shrink-0" />
             </button>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setShowGlobalSearch(true)}
-              className="glass-btn rounded-full w-9 h-9 flex items-center justify-center"
+              className="glass-btn rounded-full w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center"
               aria-label="Global search"
               title="Search chapters, formulas & MCQs"
             >
@@ -1754,25 +1671,25 @@ export default function StudySphereApp() {
             </button>
             <button
               onClick={() => setUser((u) => ({ ...u, lang: u.lang === 'en' ? 'hi' : 'en' }))}
-              className="glass-btn rounded-full min-w-[38px] h-9 px-2.5 text-[14px] font-bold flex items-center justify-center shrink-0"
+              className="glass-btn rounded-full min-w-[34px] sm:min-w-[38px] h-8 sm:h-9 px-2 sm:px-2.5 text-[12.5px] sm:text-[13.5px] font-bold flex items-center justify-center shrink-0"
             >
               {isHindi ? 'EN' : 'हिं'}
             </button>
             <button
               onClick={() => setUser((u) => ({ ...u, theme: u.theme === 'dark' ? 'light' : 'dark' }))}
-              className="glass-btn rounded-full w-9 h-9 flex items-center justify-center"
+              className="glass-btn rounded-full w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center"
               aria-label="Toggle theme"
             >
               {user.theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
             <button
               onClick={() => setShowNotifs(true)}
-              className="glass-btn rounded-full w-9 h-9 flex items-center justify-center relative"
+              className="glass-btn rounded-full w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center relative"
               aria-label="Notifications"
             >
               <Bell className="w-4 h-4" />
               {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[13.5px] font-bold flex items-center justify-center leading-none">
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[12px] font-bold flex items-center justify-center leading-none">
                   {unreadCount}
                 </span>
               )}

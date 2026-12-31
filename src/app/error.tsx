@@ -1,7 +1,5 @@
 'use client';
 
-import Link from 'next/link';
-
 export default function ErrorPage({ reset }: { error: Error; reset: () => void }) {
   return (
     <main
@@ -11,19 +9,24 @@ export default function ErrorPage({ reset }: { error: Error; reset: () => void }
       <div className="glass-strong rounded-[28px] p-8 max-w-md w-full text-center space-y-4">
         <div className="text-4xl">🛠️</div>
         <h1 className="text-xl font-extrabold">Something went wrong</h1>
-        <p className="text-[13.5px]" style={{ color: 'var(--text-sub)' }}>
+        <p className="text-[14.5px]" style={{ color: 'var(--text-sub)' }}>
           A temporary error occurred. Your saved study progress is safe.
         </p>
         <div className="flex items-center justify-center gap-2.5">
           <button
+            type="button"
             onClick={() => reset()}
-            className="primary-btn rounded-full px-5 py-2.5 text-[13px] font-bold"
+            className="primary-btn rounded-full px-5 py-2.5 text-[14px] font-bold"
           >
             Try Again
           </button>
-          <Link href="/" className="glass-btn rounded-full px-5 py-2.5 text-[13px] font-bold">
+          <button
+            type="button"
+            onClick={() => window.location.assign('/')}
+            className="glass-btn rounded-full px-5 py-2.5 text-[14px] font-bold"
+          >
             Home
-          </Link>
+          </button>
         </div>
       </div>
     </main>

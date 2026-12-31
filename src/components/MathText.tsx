@@ -6,25 +6,42 @@ const SYMBOL_MAP: Record<string, string> = {
   '\\alpha': 'α',
   '\\beta': 'β',
   '\\gamma': 'γ',
+  '\\Gamma': 'Γ',
   '\\delta': 'δ',
   '\\Delta': 'Δ',
   '\\epsilon': 'ε',
   '\\varepsilon': 'ε',
+  '\\zeta': 'ζ',
+  '\\eta': 'η',
   '\\theta': 'θ',
+  '\\Theta': 'Θ',
+  '\\kappa': 'κ',
   '\\lambda': 'λ',
+  '\\Lambda': 'Λ',
   '\\mu': 'μ',
   '\\nu': 'ν',
+  '\\xi': 'ξ',
   '\\pi': 'π',
+  '\\Pi': 'Π',
   '\\rho': 'ρ',
   '\\sigma': 'σ',
+  '\\Sigma': 'Σ',
   '\\tau': 'τ',
   '\\phi': 'φ',
+  '\\varphi': 'φ',
   '\\Phi': 'Φ',
+  '\\chi': 'χ',
+  '\\psi': 'ψ',
+  '\\Psi': 'Ψ',
   '\\omega': 'ω',
   '\\Omega': 'Ω',
+  '\\hbar': 'ℏ',
+  '\\partial': '∂',
+  '\\nabla': '∇',
   '\\int': '∫',
   '\\oint': '∮',
   '\\sum': '∑',
+  '\\prod': '∏',
   '\\infty': '∞',
   '\\cdot': '·',
   '\\times': '×',
@@ -32,23 +49,60 @@ const SYMBOL_MAP: Record<string, string> = {
   '\\pm': '±',
   '\\mp': '∓',
   '\\neq': '≠',
+  '\\ne': '≠',
+  '\\equiv': '≡',
   '\\leq': '≤',
+  '\\le': '≤',
   '\\geq': '≥',
+  '\\ge': '≥',
+  '\\ll': '≪',
+  '\\gg': '≫',
   '\\approx': '≈',
+  '\\sim': '∼',
   '\\propto': '∝',
   '\\rightarrow': '→',
   '\\to': '→',
+  '\\leftarrow': '←',
   '\\Rightarrow': '⇒',
+  '\\Leftarrow': '⇐',
+  '\\Leftrightarrow': '⇔',
   '\\leftrightarrow': '↔',
+  '\\rightleftharpoons': '⇌',
+  '\\uparrow': '↑',
+  '\\downarrow': '↓',
+  '\\angle': '∠',
+  '\\triangle': '△',
+  '\\perp': '⊥',
+  '\\parallel': '∥',
+  '\\in': '∈',
+  '\\notin': '∉',
+  '\\subset': '⊂',
+  '\\subseteq': '⊆',
+  '\\cup': '∪',
+  '\\cap': '∩',
+  '\\emptyset': '∅',
+  '\\forall': '∀',
+  '\\exists': '∃',
+  '\\therefore': '∴',
+  '\\because': '∵',
   '\\sin': 'sin',
   '\\cos': 'cos',
   '\\tan': 'tan',
+  '\\cot': 'cot',
+  '\\sec': 'sec',
+  '\\csc': 'csc',
   '\\log': 'log',
   '\\ln': 'ln',
   '\\lim': 'lim',
+  '\\max': 'max',
+  '\\min': 'min',
   '\\left': '',
   '\\right': '',
   '\\deg': '°',
+  '\\circ': '°',
+  '\\angstrom': 'Å',
+  '\\ldots': '…',
+  '\\cdots': '⋯',
 };
 
 function readBraced(str: string, start: number): { content: string; end: number } | null {
@@ -66,6 +120,13 @@ function readBraced(str: string, start: number): { content: string; end: number 
   return null;
 }
 
+function readBracketed(str: string, start: number): { content: string; end: number } | null {
+  if (str[start] !== '[') return null;
+  const end = str.indexOf(']', start + 1);
+  if (end === -1) return null;
+  return { content: str.slice(start + 1, end), end: end + 1 };
+}
+
 function renderTokens(input: string, keyPrefix: string): ReactNode[] {
   const nodes: ReactNode[] = [];
   let i = 0;
@@ -80,6 +141,26 @@ function renderTokens(input: string, keyPrefix: string): ReactNode[] {
   };
 
   while (i < input.length) {
+    // Handle escaped punctuation like \%, \, \;
+    if (input[i] === '\\' && i + 1 < input.length) {
+      const nextCh = input[i + 1];
+      if (nextCh === '%') {
+        textBuf += '%';
+        i += 2;
+        continue;
+      }
+      if (nextCh === ',' || nextCh === ';') {
+        textBuf += '\u2009';
+        i += 2;
+        continue;
+      }
+      if (nextCh === ' ') {
+        textBuf += ' ';
+        i += 2;
+        continue;
+      }
+    }
+
     // Handle \frac{a}{b}
     if (input.startsWith('\\frac{', i)) {
       const num = readBraced(input, i + 5);
@@ -105,23 +186,84 @@ function renderTokens(input: string, keyPrefix: string): ReactNode[] {
       }
     }
 
-    // Handle \sqrt{x}
-    if (input.startsWith('\\sqrt{', i)) {
-      const inner = readBraced(input, i + 5);
-      if (inner) {
-        flushText();
-        nodes.push(
-          <span key={`${keyPrefix}-sq-${tokIdx++}`} className="inline-flex items-baseline mx-0.5">
-            <span>√</span>
-            <span className="border-t border-current/70 px-0.5">
-              {renderTokens(inner.content, `${keyPrefix}-sqi-${tokIdx}`)}
-            </span>
-          </span>,
-        );
-        i = inner.end;
-        continue;
+    // Handle \sqrt[n]{x} and \sqrt{x}
+    if (input.startsWith('\\sqrt', i)) {
+      let cursor = i + 5;
+      let rootIdx: string | null = null;
+      if (input[cursor] === '[') {
+        const br = readBracketed(input, cursor);
+        if (br) {
+          rootIdx = br.content;
+          cursor = br.end;
+        }
+      }
+      if (input[cursor] === '{') {
+        const inner = readBraced(input, cursor);
+        if (inner) {
+          flushText();
+          nodes.push(
+            <span key={`${keyPrefix}-sq-${tokIdx++}`} className="inline-flex items-baseline mx-0.5">
+              {rootIdx && <sup className="text-[0.65em] mr-0.5 leading-none">{rootIdx}</sup>}
+              <span>√</span>
+              <span className="border-t border-current/70 px-0.5">
+                {renderTokens(inner.content, `${keyPrefix}-sqi-${tokIdx}`)}
+              </span>
+            </span>,
+          );
+          i = inner.end;
+          continue;
+        }
       }
     }
+
+    // Handle \vec{x}, \hat{i}, \bar{x}
+    let matchedSpecial = false;
+    for (const [cmd, mark] of [
+      ['\\vec{', '→'],
+      ['\\hat{', 'ˆ'],
+      ['\\bar{', '¯'],
+    ] as const) {
+      if (input.startsWith(cmd, i)) {
+        const inner = readBraced(input, i + cmd.length - 1);
+        if (inner) {
+          flushText();
+          nodes.push(
+            <span
+              key={`${keyPrefix}-acc-${tokIdx++}`}
+              className="relative inline-flex flex-col items-center leading-none mx-0.5"
+            >
+              <span className="text-[0.62em] leading-none -mb-0.5" aria-hidden="true">
+                {mark}
+              </span>
+              <span>{renderTokens(inner.content, `${keyPrefix}-ai-${tokIdx}`)}</span>
+            </span>,
+          );
+          i = inner.end;
+          matchedSpecial = true;
+          break;
+        }
+      }
+    }
+    if (matchedSpecial) continue;
+
+    // Handle \text{...} and \mathrm{...}
+    for (const cmd of ['\\text{', '\\mathrm{'] as const) {
+      if (input.startsWith(cmd, i)) {
+        const inner = readBraced(input, i + cmd.length - 1);
+        if (inner) {
+          flushText();
+          nodes.push(
+            <span key={`${keyPrefix}-rm-${tokIdx++}`} className="font-sans text-[0.94em]">
+              {inner.content}
+            </span>,
+          );
+          i = inner.end;
+          matchedSpecial = true;
+          break;
+        }
+      }
+    }
+    if (matchedSpecial) continue;
 
     // Handle LaTeX commands
     if (input[i] === '\\') {
@@ -195,7 +337,7 @@ function renderTokens(input: string, keyPrefix: string): ReactNode[] {
 }
 
 /**
- * Pure-React textbook math formula renderer (zero raw HTML injection / zero XSS).
+ * Pure-React textbook math & chemistry formula renderer (zero raw HTML injection / zero XSS, offline-ready).
  */
 export default function MathText({ text, className = '' }: { text: string; className?: string }) {
   return (
