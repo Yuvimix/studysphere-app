@@ -79,10 +79,23 @@ export default function WeeklyChart({
             <span className="absolute text-[12px] font-extrabold tabular-nums">{goalPct}%</span>
           </button>
           <div className="min-w-0">
-            <h2 className="font-bold text-[15px] leading-tight">
-              {isHindi ? 'साप्ताहिक प्रगति' : 'Weekly Activity'}
-            </h2>
-            <p className="text-[12.5px] tabular-nums truncate" style={{ color: 'var(--text-dim)' }}>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-bold text-[15px] leading-tight">
+                {isHindi ? 'पिछले 7 दिन' : 'Last 7 Days'}
+              </h2>
+              {onChangeGoal && (
+                <button
+                  type="button"
+                  onClick={cycleGoal}
+                  className="glass-btn rounded-full px-2 py-0.5 text-[12px] font-bold cursor-pointer"
+                  style={{ color: 'var(--accent-1)' }}
+                  title={isHindi ? 'डेली टारगेट बदलें' : 'Tap to change daily goal'}
+                >
+                  {isHindi ? `लक्ष्य: ${dailyGoalMin}m` : `Goal: ${dailyGoalMin}m`}
+                </button>
+              )}
+            </div>
+            <p className="text-[12.5px] tabular-nums truncate mt-0.5" style={{ color: 'var(--text-dim)' }}>
               {isHindi
                 ? `आज: ${todayMin}/${dailyGoalMin}m · 7 दिन: ${totalMin}m`
                 : `Today: ${todayMin}/${dailyGoalMin}m · 7d: ${totalMin}m`}
@@ -115,7 +128,7 @@ export default function WeeklyChart({
                   boxShadow: active ? '0 4px 12px rgba(14,165,233,0.25)' : 'none',
                 }}
               >
-                {active ? <Check className="w-3.5 h-3.5" strokeWidth={3} /> : getWeekDayLabel(d)}
+                {active ? <Check className="w-3.5 h-3.5" strokeWidth={3} /> : '·'}
               </div>
               <span
                 className="text-[12px] font-semibold"

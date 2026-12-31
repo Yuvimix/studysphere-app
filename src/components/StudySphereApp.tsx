@@ -47,6 +47,7 @@ import {
 } from '@/lib/offlineStore';
 import { DEFAULT_DATA, DEFAULT_SETTINGS, DEFAULT_USER } from '@/lib/seed';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
+import { buildFullSyllabusChapters, isCatalogChapterId, mergeAllSubjects } from '@/lib/syllabus';
 import type {
   AdminStats,
   AppData,
@@ -68,11 +69,13 @@ import {
   countdownMatchesTrack,
   daysUntil,
   downloadTextFile,
+  formatExamDate,
   formatShortTrack,
   formatStudentTrack,
   getLevelInfo,
   getSyllabusStatus,
   getTodayKey,
+  maskEmail,
   mergeDefaultCountdowns,
   sanitizeHttpsUrl,
   subjectMatchesTrack,
@@ -241,6 +244,7 @@ export default function StudySphereApp() {
   const [authPassword, setAuthPassword] = useState('');
   const [recoveryPassword, setRecoveryPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showFullEmail, setShowFullEmail] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -800,13 +804,22 @@ export default function StudySphereApp() {
     user.selectedExam,
   );
 
+  // Full auto-seeded catalog merged with Supabase/Admin overrides (keeps localStorage lean)
+  const catalogData = useMemo<AppData>(
+    () => ({
+      ...data,
+      subjects: mergeAllSubjects(data.subjects),
+      chapters: buildFullSyllabusChapters(data.chapters),
+    }),
+    [data],
+  );
+
   // Track-filtered Subjects, Countdowns, Chapters, MCQs, Notifications
   const visibleSubjects = useMemo(() => {
-    const filtered = data.subjects.filter((s) =>
+    return catalogData.subjects.filter((s) =>
       subjectMatchesTrack(s, user.selectedBoard, user.selectedClass, user.selectedStream, user.selectedExam),
     );
-    return filtered.length > 0 ? filtered : data.subjects;
-  }, [data.subjects, user.selectedBoard, user.selectedClass, user.selectedStream, user.selectedExam]);
+  }, [catalogData.subjects, user.selectedBoard, user.selectedClass, user.selectedStream, user.selectedExam]);
 
   const visibleCountdowns = useMemo(() => {
     const filtered = data.countdowns.filter((cd) =>
@@ -831,7 +844,7 @@ export default function StudySphereApp() {
 
   const filteredChapters = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    return data.chapters.filter((c) => {
+    return catalogData.chapters.filter((c) => {
       if (
         !chapterMatchesTrack(
           c,
@@ -853,7 +866,7 @@ export default function StudySphereApp() {
       );
     });
   }, [
-    data.chapters,
+    catalogData.chapters,
     user.selectedBoard,
     user.selectedClass,
     user.selectedStream,
@@ -863,16 +876,16 @@ export default function StudySphereApp() {
   ]);
 
   const activeChapter = useMemo(
-    () => data.chapters.find((c) => c.id === activeChapterId) || null,
-    [data.chapters, activeChapterId],
+    () => catalogData.chapters.find((c) => c.id === activeChapterId) || null,
+    [catalogData.chapters, activeChapterId],
   );
   const menuChapter = useMemo(
-    () => data.chapters.find((c) => c.id === menuChapterId) || null,
-    [data.chapters, menuChapterId],
+    () => catalogData.chapters.find((c) => c.id === menuChapterId) || null,
+    [catalogData.chapters, menuChapterId],
   );
   const siblingChapters = useMemo(() => {
     if (!activeChapter) return [];
-    return data.chapters.filter(
+    return catalogData.chapters.filter(
       (c) =>
         c.subjectId === activeChapter.subjectId &&
         c.published !== false &&
@@ -885,7 +898,7 @@ export default function StudySphereApp() {
         ),
     );
   }, [
-    data.chapters,
+    catalogData.chapters,
     activeChapter,
     user.selectedBoard,
     user.selectedClass,
@@ -894,16 +907,16 @@ export default function StudySphereApp() {
   ]);
   const activeSubject = useMemo(
     () =>
-      data.subjects.find(
+      catalogData.subjects.find(
         (s) => s.id === (activeChapter?.subjectId || menuChapter?.subjectId || activeSubjectId),
       ) || null,
-    [data.subjects, activeChapter, menuChapter, activeSubjectId],
+    [catalogData.subjects, activeChapter, menuChapter, activeSubjectId],
   );
 
   // Track-locked Continue Studying: never leak a Board chapter to JEE/NEET or vice versa!
   const resumeChapter = useMemo(() => {
     if (user.lastChapterId) {
-      const found = data.chapters.find(
+      const found = catalogData.chapters.find(
         (c) =>
           c.id === user.lastChapterId &&
           chapterMatchesTrack(
@@ -917,7 +930,7 @@ export default function StudySphereApp() {
       if (found) return found;
     }
     return (
-      data.chapters.find((c) =>
+      catalogData.chapters.find((c) =>
         chapterMatchesTrack(
           c,
           user.selectedBoard,
@@ -928,7 +941,7 @@ export default function StudySphereApp() {
       ) || null
     );
   }, [
-    data.chapters,
+    catalogData.chapters,
     user.lastChapterId,
     user.selectedBoard,
     user.selectedClass,
@@ -952,7 +965,7 @@ export default function StudySphereApp() {
   }, [data.mcqs, mistakeMode, mistakeSubject, user.mistakeIds, user.selectedBoard, user.selectedClass]);
 
   const syllabusMasteredPct = useMemo(() => {
-    const relevant = data.chapters.filter(
+    const relevant = catalogData.chapters.filter(
       (c) =>
         c.published !== false &&
         chapterMatchesTrack(
@@ -963,11 +976,10 @@ export default function StudySphereApp() {
           user.selectedExam,
         ),
     );
-    const pool = relevant;
-    if (pool.length === 0) return 0;
-    const mastered = pool.filter((c) => getSyllabusStatus(c.id, user) === 'mastered').length;
-    return Math.round((mastered / pool.length) * 100);
-  }, [data.chapters, user]);
+    if (relevant.length === 0) return 0;
+    const mastered = relevant.filter((c) => getSyllabusStatus(c.id, user) === 'mastered').length;
+    return Math.round((mastered / relevant.length) * 100);
+  }, [catalogData.chapters, user]);
 
   const leaderboard = useMemo<LeaderboardEntry[]>(() => {
     if (remoteBoard && remoteBoard.length > 0) return remoteBoard;
@@ -999,7 +1011,7 @@ export default function StudySphereApp() {
   };
 
   const openChapterMenu = (chId: string) => {
-    const found = data.chapters.find((c) => c.id === chId);
+    const found = catalogData.chapters.find((c) => c.id === chId);
     if (found) setActiveSubjectId(found.subjectId);
     setMenuChapterId(chId);
     setUser((u) => ({ ...u, lastChapterId: chId }));
@@ -1875,7 +1887,7 @@ export default function StudySphereApp() {
                           className="text-[14.5px] font-mono mt-0.5 tabular-nums"
                           style={{ color: 'var(--text-dim)' }}
                         >
-                          {cd.targetDate}
+                          {formatExamDate(cd.targetDate)} · {isHindi ? 'संभावित' : 'Tentative'}
                         </div>
                       </div>
                       <div className="text-right shrink-0">
@@ -1949,40 +1961,52 @@ export default function StudySphereApp() {
                     </button>
                   </div>
 
-                  {/* Track-locked Continue Studying Card */}
-                  {resumeChapter && (
-                    <button
-                      type="button"
-                      onClick={() => openChapterMenu(resumeChapter.id)}
-                      className="w-full glass-tile rounded-[22px] p-4 flex items-center justify-between gap-3 text-left"
-                    >
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        <div
-                          className="w-11 h-11 rounded-2xl flex items-center justify-center text-white shrink-0"
-                          style={{ background: 'var(--accent-grad)' }}
+                  {/* Track-locked Continue / Start Studying Card */}
+                  {resumeChapter &&
+                    (() => {
+                      const resumeSubj = catalogData.subjects.find((s) => s.id === resumeChapter.subjectId);
+                      const isFreshStart = user.xp === 0 && syllabusMasteredPct === 0;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => openChapterMenu(resumeChapter.id)}
+                          className="w-full glass-tile rounded-[22px] p-4 flex items-center justify-between gap-3 text-left"
                         >
-                          <Play className="w-5 h-5 ml-0.5" />
-                        </div>
-                        <div className="min-w-0">
-                          <div
-                            className="text-[13.5px] font-bold uppercase tracking-wide"
-                            style={{ color: 'var(--accent-1)' }}
-                          >
-                            {isHindi ? 'जहाँ छोड़ा था वहीं से जारी रखें' : 'Continue Studying'}
+                          <div className="flex items-center gap-3.5 min-w-0">
+                            <div
+                              className="w-11 h-11 rounded-2xl flex items-center justify-center text-white shrink-0"
+                              style={{ background: resumeSubj?.grad || 'var(--accent-grad)' }}
+                            >
+                              <Play className="w-5 h-5 ml-0.5" />
+                            </div>
+                            <div className="min-w-0">
+                              <div
+                                className="text-[13px] font-bold uppercase tracking-wide"
+                                style={{ color: 'var(--accent-1)' }}
+                              >
+                                {isFreshStart
+                                  ? isHindi
+                                    ? 'पढ़ाई शुरू करें · पहला अध्याय'
+                                    : 'Start Studying · First Step'
+                                  : isHindi
+                                    ? 'जहाँ छोड़ा था वहीं से जारी रखें'
+                                    : 'Continue Studying'}
+                              </div>
+                              <div className="font-bold text-[16px] truncate">
+                                {isHindi ? resumeChapter.hiTitle : resumeChapter.title}
+                              </div>
+                              <div className="text-[13.5px] truncate" style={{ color: 'var(--text-dim)' }}>
+                                {resumeSubj ? `${isHindi ? resumeSubj.hiName : resumeSubj.name} · ` : ''}
+                                {resumeChapter.num} · {resumeChapter.duration}
+                              </div>
+                            </div>
                           </div>
-                          <div className="font-bold text-[16px] truncate">
-                            {isHindi ? resumeChapter.hiTitle : resumeChapter.title}
-                          </div>
-                          <div className="text-[13.5px]" style={{ color: 'var(--text-dim)' }}>
-                            {resumeChapter.num} · {resumeChapter.classLevel} · {resumeChapter.duration}
-                          </div>
-                        </div>
-                      </div>
-                      <span className="primary-btn rounded-full px-4 min-h-[40px] flex items-center text-[14px] font-bold shrink-0">
-                        {isHindi ? 'खोलें →' : 'Open →'}
-                      </span>
-                    </button>
-                  )}
+                          <span className="primary-btn rounded-full px-4 min-h-[40px] flex items-center text-[14px] font-bold shrink-0">
+                            {isFreshStart ? (isHindi ? 'शुरू करें →' : 'Start →') : isHindi ? 'खोलें →' : 'Open →'}
+                          </span>
+                        </button>
+                      );
+                    })()}
 
                   {/* Daily Goal Ring + Isolated Pomodoro Timer */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -2103,7 +2127,7 @@ export default function StudySphereApp() {
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {visibleSubjects.map((s) => {
-                          const subjChapters = data.chapters.filter(
+                          const subjChapters = catalogData.chapters.filter(
                             (c) =>
                               c.subjectId === s.id &&
                               chapterMatchesTrack(
@@ -2261,6 +2285,18 @@ export default function StudySphereApp() {
                                       style={{ color: 'var(--text-dim)' }}
                                     >
                                       <span>{ch.num}</span>
+                                      {user.selectedClass === 'Dropper' &&
+                                        (ch.classLevel === 'Class 11' || ch.classLevel === 'Class 12') && (
+                                          <span
+                                            className="px-1.5 py-0.5 rounded-full text-[12px] font-bold"
+                                            style={{
+                                              background: 'var(--pill-active)',
+                                              color: 'var(--accent-1)',
+                                            }}
+                                          >
+                                            {ch.classLevel === 'Class 11' ? '11th' : '12th'}
+                                          </span>
+                                        )}
                                       <span>· {ch.duration}</span>
                                       {chMcqCount > 0 && (
                                         <span className="tabular-nums">· {chMcqCount} MCQ</span>
@@ -2617,7 +2653,7 @@ export default function StudySphereApp() {
                       ) : (
                         <div className="space-y-2.5">
                           {user.bookmarks
-                            .map((id) => data.chapters.find((c) => c.id === id))
+                            .map((id) => catalogData.chapters.find((c) => c.id === id))
                             .filter((ch): ch is Chapter => Boolean(ch))
                             .map((ch) => (
                               <div
@@ -2883,7 +2919,7 @@ export default function StudySphereApp() {
                               className="glass-input rounded-full px-3.5 py-1.5 text-[13.5px] font-semibold"
                             >
                               <option value="all">{isHindi ? 'सभी विषय' : 'All Subjects'}</option>
-                              {data.subjects.map((s) => (
+                              {catalogData.subjects.map((s) => (
                                 <option key={s.id} value={s.id}>
                                   {isHindi ? s.hiName : s.name}
                                 </option>
@@ -3013,14 +3049,31 @@ export default function StudySphereApp() {
                           {trackLabel}
                         </div>
                         <div
-                          className="text-[12px] font-semibold mt-0.5"
+                          className="text-[12.5px] font-semibold mt-0.5 flex flex-wrap items-center gap-1.5"
                           style={{ color: 'var(--accent-2)' }}
                         >
-                          {isSupabaseConfigured
-                            ? sessionEmail
-                              ? `Signed in · ${sessionEmail}`
-                              : 'Tap Sign In to sync across devices'
-                            : 'Local Mode · Demo Data'}
+                          {isSupabaseConfigured ? (
+                            sessionEmail ? (
+                              <>
+                                <span>
+                                  {isHindi ? 'साइन इन:' : 'Signed in:'}{' '}
+                                  {showFullEmail ? sessionEmail : maskEmail(sessionEmail)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setShowFullEmail((v) => !v)}
+                                  className="underline bg-transparent border-0 p-0 cursor-pointer text-[12px] font-bold"
+                                  style={{ color: 'var(--text-dim)' }}
+                                >
+                                  {showFullEmail ? (isHindi ? 'छुपाएँ' : 'Hide') : isHindi ? 'देखें' : 'Show'}
+                                </button>
+                              </>
+                            ) : (
+                              'Tap Sign In to sync across devices'
+                            )
+                          ) : (
+                            'Local Mode · Demo Data'
+                          )}
                         </div>
                       </div>
                     </div>
@@ -3063,6 +3116,11 @@ export default function StudySphereApp() {
                       <div className="flex items-center justify-between">
                         <h2 className="font-bold text-[15px]">Achievements</h2>
                         <span
+                          title={
+                            isHindi
+                              ? 'एक दिन छूटे तो स्ट्रीक अपने आप बच जाती है'
+                              : 'Protects your streak automatically if you miss 1 day'
+                          }
                           className="px-2.5 py-1 rounded-full text-[12px] font-bold flex items-center gap-1 tabular-nums"
                           style={{ background: 'var(--glass-soft)', border: '1px solid var(--glass-border)' }}
                         >
@@ -3070,27 +3128,65 @@ export default function StudySphereApp() {
                           {user.freezes} Freeze
                         </span>
                       </div>
+                      <p className="text-[12.5px] -mt-1.5" style={{ color: 'var(--text-dim)' }}>
+                        {isHindi
+                          ? 'Freeze: 1 दिन पढ़ाई छूटने पर स्ट्रीक अपने आप सुरक्षित रहती है।'
+                          : 'Freeze: saves your streak automatically if you miss 1 day.'}
+                      </p>
                       <div className="grid grid-cols-2 gap-2.5">
                         {[
-                          { Icon: Sparkles, name: 'First Step', unlocked: user.xp >= 10 },
-                          { Icon: Flame, name: '3-Day Streak', unlocked: user.streak >= 3 },
-                          { Icon: Award, name: 'Quiz Starter', unlocked: user.solvedQuizCount >= 2 },
-                          { Icon: Zap, name: 'Level 2+', unlocked: levelInfo.level >= 2 },
+                          {
+                            Icon: Sparkles,
+                            name: 'First Step',
+                            unlocked: user.xp >= 10,
+                            progress: `${Math.min(user.xp, 10)}/10 XP`,
+                            rule: isHindi ? '10 XP कमाएँ' : 'Earn 10 XP',
+                          },
+                          {
+                            Icon: Flame,
+                            name: '3-Day Streak',
+                            unlocked: user.streak >= 3,
+                            progress: `${Math.min(user.streak, 3)}/3d`,
+                            rule: isHindi ? '3 दिन पढ़ाई' : 'Study 3 days',
+                          },
+                          {
+                            Icon: Award,
+                            name: 'Quiz Starter',
+                            unlocked: user.solvedQuizCount >= 2,
+                            progress: `${Math.min(user.solvedQuizCount, 2)}/2 MCQ`,
+                            rule: isHindi ? '2 सही MCQ' : '2 correct MCQs',
+                          },
+                          {
+                            Icon: Zap,
+                            name: 'Level 2+',
+                            unlocked: levelInfo.level >= 2,
+                            progress: `${Math.min(user.xp, 100)}/100 XP`,
+                            rule: isHindi ? 'लेवल 2 पहुँचें' : 'Reach Level 2',
+                          },
                         ].map((b) => (
                           <div
                             key={b.name}
-                            className="rounded-2xl p-3 flex flex-col items-center justify-center gap-1.5"
+                            className="rounded-2xl p-3 flex flex-col items-center justify-center text-center gap-1"
                             style={{
                               background: b.unlocked ? 'var(--pill-active)' : 'var(--glass-soft)',
                               border: `1px solid ${b.unlocked ? 'var(--pill-active-border)' : 'var(--glass-border)'}`,
-                              opacity: b.unlocked ? 1 : 0.48,
+                              opacity: b.unlocked ? 1 : 0.72,
                             }}
                           >
                             <b.Icon
                               className="w-5 h-5"
                               style={{ color: b.unlocked ? 'var(--accent-1)' : 'var(--text-dim)' }}
                             />
-                            <div className="text-[13.5px] font-bold">{b.name}</div>
+                            <div className="text-[13.5px] font-bold leading-tight">{b.name}</div>
+                            <div className="text-[12px]" style={{ color: 'var(--text-sub)' }}>
+                              {b.unlocked ? (isHindi ? '✓ अनलॉक' : '✓ Unlocked') : b.rule}
+                            </div>
+                            <div
+                              className="text-[12px] font-mono font-bold tabular-nums"
+                              style={{ color: b.unlocked ? 'var(--accent-2)' : 'var(--text-dim)' }}
+                            >
+                              {b.progress}
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -3139,7 +3235,15 @@ export default function StudySphereApp() {
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
                               <span className="font-mono font-extrabold text-[14px] w-7 text-center shrink-0">
-                                {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
+                                {u.xp <= 0
+                                  ? '—'
+                                  : idx === 0
+                                    ? '🥇'
+                                    : idx === 1
+                                      ? '🥈'
+                                      : idx === 2
+                                        ? '🥉'
+                                        : `#${idx + 1}`}
                               </span>
                               <span className="text-xl shrink-0">{u.avatar || '🎓'}</span>
                               <div className="min-w-0">
@@ -3481,7 +3585,7 @@ export default function StudySphereApp() {
       <AnimatePresence>
         {showGlobalSearch && (
           <GlobalSearchModal
-            data={data}
+            data={catalogData}
             isHindi={isHindi}
             onClose={() => setShowGlobalSearch(false)}
             onOpenChapter={(chId) => openChapter(chId)}
@@ -3499,7 +3603,7 @@ export default function StudySphereApp() {
       <AnimatePresence>
         {showAdmin && (
           <AdminPanel
-            data={data}
+            data={catalogData}
             isLiveSupabase={isSupabaseConfigured}
             userEmail={isSupabaseConfigured ? sessionEmail : user.email}
             isAdminVerified={isAdminVerified}
@@ -3575,6 +3679,22 @@ export default function StudySphereApp() {
               toast(`Loaded ${batch.length} chapters as drafts!`);
             }}
             onDeleteChapter={async (id) => {
+              if (isCatalogChapterId(id)) {
+                const target = catalogData.chapters.find((c) => c.id === id);
+                if (!target) return;
+                const hidden: Chapter = { ...target, published: false };
+                setData((d) => ({
+                  ...d,
+                  chapters: d.chapters.some((x) => x.id === id)
+                    ? d.chapters.map((x) => (x.id === id ? hidden : x))
+                    : [hidden, ...d.chapters],
+                }));
+                if (isSupabaseConfigured) {
+                  const err = await upsertChapterRemote(hidden);
+                  if (err) return toast(`Cloud update failed: ${err}`);
+                }
+                return toast('Built-in chapter hidden as Draft');
+              }
               setData((d) => ({ ...d, chapters: d.chapters.filter((c) => c.id !== id) }));
               if (isSupabaseConfigured) {
                 const err = await deleteChapterRemote(id);

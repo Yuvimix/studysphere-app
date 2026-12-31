@@ -265,6 +265,7 @@ export function chapterMatchesTrack(
     ch.stream !== 'All'
   ) {
     if (ch.stream === 'PCMB' && (stream === 'PCM' || stream === 'PCB')) return true;
+    if (stream === 'PCMB' && (ch.stream === 'PCM' || ch.stream === 'PCB')) return true;
     return false;
   }
   return true;
@@ -436,6 +437,28 @@ export function daysUntil(dateStr: string): number {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const diff = Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
   return Math.max(0, diff);
+}
+
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function formatExamDate(dateStr: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (!match) return dateStr;
+  const year = Number(match[1]);
+  const monthIdx = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  if (monthIdx < 0 || monthIdx > 11 || day < 1 || day > 31) return dateStr;
+  return `${day} ${MONTH_SHORT[monthIdx]} ${year}`;
+}
+
+export function maskEmail(email: string): string {
+  const trimmed = email.trim();
+  const at = trimmed.indexOf('@');
+  if (at <= 0) return trimmed;
+  const local = trimmed.slice(0, at);
+  const domain = trimmed.slice(at);
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}***${domain}`;
 }
 
 /**

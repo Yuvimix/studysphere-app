@@ -134,6 +134,7 @@ export default function AdminPanel({
   const [adminSearch, setAdminSearch] = useState('');
   const [subjectId, setSubjectId] = useState<string>(data.subjects[0]?.id || 'phy');
   const [chapterId, setChapterId] = useState<string>('');
+  const [chapterShowLimit, setChapterShowLimit] = useState<number>(60);
 
   // Subject form
   const [editingSubjId, setEditingSubjId] = useState<string | null>(null);
@@ -273,16 +274,12 @@ export default function AdminPanel({
         c.stream &&
         c.stream !== 'All' &&
         c.stream !== stream &&
-        !(c.stream === 'PCMB' && (stream === 'PCM' || stream === 'PCB'))
+        !(c.stream === 'PCMB' && (stream === 'PCM' || stream === 'PCB')) &&
+        !(stream === 'PCMB' && (c.stream === 'PCM' || c.stream === 'PCB'))
       ) {
         return false;
       }
-      if (
-        examFocus !== 'All' &&
-        c.examFocus !== examFocus &&
-        c.examFocus !== 'Boards' &&
-        c.examFocus !== 'All'
-      ) {
+      if (examFocus !== 'All' && c.examFocus !== examFocus && c.examFocus !== 'All') {
         return false;
       }
       if (subjectId !== 'All' && c.subjectId !== subjectId) return false;
@@ -296,6 +293,22 @@ export default function AdminPanel({
       return true;
     });
   }, [data.chapters, board, classLevel, stream, examFocus, subjectId, tag, statusFilter, searchLow]);
+
+  const missingSyllabusCount = useMemo(() => {
+    if (syllabusPresets.length === 0) return 0;
+    const existingKeys = new Set(
+      data.chapters
+        .filter(
+          (c) =>
+            c.subjectId === targetSubjectId &&
+            c.classLevel === targetClass &&
+            (c.board === 'All' || c.board === targetBoard) &&
+            c.examFocus === targetExam,
+        )
+        .map((c) => c.title.trim().toLowerCase()),
+    );
+    return syllabusPresets.filter((p) => !existingKeys.has(p.title.trim().toLowerCase())).length;
+  }, [data.chapters, syllabusPresets, targetSubjectId, targetClass, targetBoard, targetExam]);
 
   const filteredMcqs = useMemo(() => {
     return data.mcqs.filter((m) => {
@@ -368,6 +381,7 @@ export default function AdminPanel({
     setTag('All');
     setStatusFilter('all');
     setAdminSearch('');
+    setChapterShowLimit(60);
   };
 
   const toggleArr = (list: string[], val: string, setter: (v: string[]) => void) => {
@@ -1116,17 +1130,29 @@ export default function AdminPanel({
                           {editingChId ? 'Edit Chapter' : 'Publish / Draft Chapter'}
                         </div>
                         <div className="flex items-center gap-1.5">
-                          {!editingChId && syllabusPresets.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={handleSeedSyllabusDrafts}
-                              className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-bold flex items-center gap-1"
-                              style={{ color: 'var(--accent-1)' }}
-                            >
-                              <Sparkles className="w-3 h-3" />
-                              Load {syllabusPresets.length} Drafts
-                            </button>
-                          )}
+                          {!editingChId &&
+                            syllabusPresets.length > 0 &&
+                            (missingSyllabusCount > 0 ? (
+                              <button
+                                type="button"
+                                onClick={handleSeedSyllabusDrafts}
+                                className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-bold flex items-center gap-1"
+                                style={{ color: 'var(--accent-1)' }}
+                              >
+                                <Sparkles className="w-3 h-3" />
+                                Load {missingSyllabusCount} Missing
+                              </button>
+                            ) : (
+                              <span
+                                className="px-2.5 py-1 rounded-full text-[12px] font-bold"
+                                style={{
+                                  background: 'rgba(16,185,129,0.14)',
+                                  color: 'var(--accent-2)',
+                                }}
+                              >
+                                ✓ All {syllabusPresets.length} loaded
+                              </span>
+                            ))}
                           <button
                             type="button"
                             onClick={() => setChPublished((p) => !p)}
@@ -1302,7 +1328,7 @@ export default function AdminPanel({
                           No chapters match this filter. Pick one above or click Load Drafts.
                         </div>
                       ) : (
-                        filteredChapters.map((c) => {
+                        filteredChapters.slice(0, chapterShowLimit).map((c) => {
                           const hasPdf = Boolean(c.pdfUrl);
                           const hasVideo = Boolean(c.videoUrl);
                           const hasMcq = data.mcqs.some((m) => m.chapterId === c.id && m.published !== false);
@@ -1413,6 +1439,15 @@ export default function AdminPanel({
                             </div>
                           );
                         })
+                      )}
+                      {filteredChapters.length > chapterShowLimit && (
+                        <button
+                          type="button"
+                          onClick={() => setChapterShowLimit((n) => n + 60)}
+                          className="glass-btn w-full rounded-full py-2 text-[13.5px] font-bold"
+                        >
+                          Show more ({filteredChapters.length - chapterShowLimit} remaining)
+                        </button>
                       )}
                     </div>
                   </div>

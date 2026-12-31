@@ -961,9 +961,18 @@ export default function ChapterReader({
                       </div>
                       <p className="text-[14px] max-w-xs" style={{ color: 'var(--text-sub)' }}>
                         {lang === 'hi'
-                          ? 'इस अध्याय का PDF नोट्स यहाँ सीधा खुलेगा। तब तक सारांश और सूत्र ऑफ़लाइन सेव करें!'
-                          : 'Attach a Google Drive or NCERT PDF link in Admin Panel and it opens right here. Save the summary privately in-app meanwhile!'}
+                          ? 'इस अध्याय का PDF नोट्स जल्द खुलेगा। तब तक सारांश सेव करें या आधिकारिक NCERT देखें!'
+                          : 'Chapter PDF notes are coming soon. Save the summary offline or open official NCERT textbooks meanwhile!'}
                       </p>
+                      <a
+                        href="https://ncert.nic.in/textbook.php"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="glass-btn rounded-full px-4 py-2 text-[13.5px] font-bold inline-flex items-center gap-1.5"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        {lang === 'hi' ? 'NCERT किताबें खोलें' : 'Open Official NCERT'}
+                      </a>
                       {offlineSavedMap.note ? (
                         <div className="flex flex-wrap justify-center gap-2">
                           <span

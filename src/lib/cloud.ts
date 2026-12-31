@@ -61,13 +61,17 @@ export async function fetchRemoteLeaderboard(filters?: {
         avatar?: string;
         selected_class: string;
         selected_board: string;
+        selected_exam?: string;
         xp: number;
         streak?: number;
         is_me?: boolean;
       }) => ({
         nickname: r.is_me ? `${r.nickname} (You)` : r.nickname,
         avatar: r.avatar || '🎓',
-        cls: `${r.selected_class} · ${r.selected_board}`,
+        cls:
+          r.selected_exam === 'JEE' || r.selected_exam === 'NEET'
+            ? `${r.selected_class} · ${r.selected_exam}`
+            : `${r.selected_class} · ${r.selected_board}`,
         xp: r.xp,
         streak: r.streak,
         isMe: Boolean(r.is_me),
@@ -84,13 +88,17 @@ export async function fetchRemoteLeaderboard(filters?: {
         avatar?: string;
         selected_class: string;
         selected_board: string;
+        selected_exam?: string;
         xp: number;
         streak?: number;
         is_me?: boolean;
       }) => ({
         nickname: r.is_me ? `${r.nickname} (You)` : r.nickname,
         avatar: r.avatar || '🎓',
-        cls: `${r.selected_class} · ${r.selected_board}`,
+        cls:
+          r.selected_exam === 'JEE' || r.selected_exam === 'NEET'
+            ? `${r.selected_class} · ${r.selected_exam}`
+            : `${r.selected_class} · ${r.selected_board}`,
         xp: r.xp,
         streak: r.streak,
         isMe: Boolean(r.is_me),
@@ -105,11 +113,15 @@ export async function fetchRemoteLeaderboard(filters?: {
       nickname: string;
       selected_class: string;
       selected_board: string;
+      selected_exam?: string;
       xp: number;
       streak?: number;
     }) => ({
       nickname: r.nickname,
-      cls: `${r.selected_class} · ${r.selected_board}`,
+      cls:
+        r.selected_exam === 'JEE' || r.selected_exam === 'NEET'
+          ? `${r.selected_class} · ${r.selected_exam}`
+          : `${r.selected_class} · ${r.selected_board}`,
       xp: r.xp,
       streak: r.streak,
     }),
@@ -122,7 +134,7 @@ export async function fetchRemoteContent(isAdmin: boolean): Promise<Partial<AppD
 
   const [subjRes, chRes, flashRes, notifRes, cdRes, settingsRes] = await Promise.all([
     sb.from('subjects').select('*').order('sort_order', { ascending: true }),
-    sb.from('chapters').select('*').order('created_at', { ascending: false }).limit(500),
+    sb.from('chapters').select('*').order('created_at', { ascending: false }).limit(1000),
     sb.from('flashcards').select('*').order('created_at', { ascending: false }).limit(500),
     sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(80),
     sb.from('exam_countdowns').select('*'),

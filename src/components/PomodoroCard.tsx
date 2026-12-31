@@ -97,7 +97,7 @@ function PomodoroCardInner({
                   : undefined
               }
             >
-              {m === 'study' ? '25m' : '5m'}
+              {m === 'study' ? (isHindi ? 'पढ़ाई 25m' : 'Focus 25m') : isHindi ? 'ब्रेक 5m' : 'Break 5m'}
             </button>
           ))}
         </div>

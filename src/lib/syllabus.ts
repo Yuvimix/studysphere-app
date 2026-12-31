@@ -1,3 +1,6 @@
+import { DEFAULT_DATA } from './seed';
+import type { Chapter, Subject } from './types';
+
 export interface SyllabusChapterPreset {
   num: string;
   title: string;
@@ -62,10 +65,18 @@ const CLASS_9_SYLLABUS: SubjectChapterMap = {
     { num: 'Eco 4', title: 'Food Security in India', hiTitle: 'भारत में खाद्य सुरक्षा' },
   ],
   eng: [
-    { num: 'Unit 1', title: 'Beehive: Prose', hiTitle: 'गद्य खंड (Prose)' },
-    { num: 'Unit 2', title: 'Beehive: Poetry', hiTitle: 'पद्य खंड (Poetry)' },
-    { num: 'Unit 3', title: 'Moments: Supplementary Reader', hiTitle: 'पूरक पाठ्यपुस्तक (Moments)' },
-    { num: 'Unit 4', title: 'Grammar & Writing Skills', hiTitle: 'व्याकरण एवं लेखन कौशल' },
+    { num: 'Ch 1', title: 'The Fun They Had', hiTitle: 'वह मज़ा जो उन्हें आया (Beehive)' },
+    { num: 'Ch 2', title: 'The Sound of Music', hiTitle: 'संगीत की ध्वनि (Beehive)' },
+    { num: 'Ch 3', title: 'The Little Girl', hiTitle: 'छोटी लड़की (Beehive)' },
+    { num: 'Ch 4', title: 'A Truly Beautiful Mind', hiTitle: 'एक सच्चा सुंदर मन (Beehive)' },
+    { num: 'Ch 5', title: 'The Snake and the Mirror', hiTitle: 'साँप और दर्पण (Beehive)' },
+    { num: 'Ch 6', title: 'My Childhood', hiTitle: 'मेरा बचपन (Beehive)' },
+    { num: 'Ch 7', title: 'Reach for the Top', hiTitle: 'शिखर तक पहुँचें (Beehive)' },
+    { num: 'Ch 8', title: 'Kathmandu', hiTitle: 'काठमांडू (Beehive)' },
+    { num: 'Ch 9', title: 'If I Were You', hiTitle: 'अगर मैं तुम्हारी जगह होता (Beehive)' },
+    { num: 'Poems', title: 'Beehive: Complete Poetry', hiTitle: 'काव्य खंड (Beehive Poetry)' },
+    { num: 'Supp', title: 'Moments: Supplementary Reader', hiTitle: 'पूरक पाठ्यपुस्तक (Moments)' },
+    { num: 'Gram', title: 'Grammar & Writing Skills', hiTitle: 'व्याकरण एवं लेखन कौशल' },
   ],
   hin: [
     { num: 'खंड 1', title: 'Gadya Khand (Prose)', hiTitle: 'गद्य खंड (क्षितिज)' },
@@ -139,10 +150,22 @@ const CLASS_10_SYLLABUS: SubjectChapterMap = {
     { num: 'Eco 5', title: 'Consumer Rights', hiTitle: 'उपभोक्ता अधिकार' },
   ],
   eng: [
-    { num: 'Unit 1', title: 'First Flight: Prose', hiTitle: 'गद्य खंड (First Flight)' },
-    { num: 'Unit 2', title: 'First Flight: Poetry', hiTitle: 'पद्य खंड (Poetry)' },
-    { num: 'Unit 3', title: 'Footprints Without Feet', hiTitle: 'पूरक पाठ्यपुस्तक (Supplementary)' },
-    { num: 'Unit 4', title: 'Grammar, Letter & Analytical Paragraph', hiTitle: 'व्याकरण एवं लेखन कौशल' },
+    { num: 'Ch 1', title: 'A Letter to God', hiTitle: 'भगवान के नाम एक पत्र (First Flight)' },
+    {
+      num: 'Ch 2',
+      title: 'Nelson Mandela: Long Walk to Freedom',
+      hiTitle: 'नेल्सन मंडेला: आज़ादी की लंबी यात्रा',
+    },
+    { num: 'Ch 3', title: 'Two Stories About Flying', hiTitle: 'उड़ान के बारे में दो कहानियाँ' },
+    { num: 'Ch 4', title: 'From the Diary of Anne Frank', hiTitle: 'ऐनी फ्रैंक की डायरी से' },
+    { num: 'Ch 5', title: 'Glimpses of India', hiTitle: 'भारत की झलकियाँ' },
+    { num: 'Ch 6', title: 'Mijbil the Otter', hiTitle: 'मिजबिल ऊदबिलाव' },
+    { num: 'Ch 7', title: 'Madam Rides the Bus', hiTitle: 'मैडम बस की सवारी करती हैं' },
+    { num: 'Ch 8', title: 'The Sermon at Benares', hiTitle: 'बनारस में उपदेश' },
+    { num: 'Ch 9', title: 'The Proposal', hiTitle: 'प्रस्ताव (The Proposal)' },
+    { num: 'Poems', title: 'First Flight: Complete Poetry', hiTitle: 'काव्य खंड (First Flight Poetry)' },
+    { num: 'Supp', title: 'Footprints Without Feet', hiTitle: 'पूरक पाठ्यपुस्तक (Supplementary)' },
+    { num: 'Gram', title: 'Grammar, Letter & Analytical Paragraph', hiTitle: 'व्याकरण एवं लेखन कौशल' },
   ],
   hin: [
     { num: 'खंड 1', title: 'Gadya Khand (Prose)', hiTitle: 'गद्य खंड' },
@@ -344,10 +367,14 @@ const CLASS_11_SYLLABUS: SubjectChapterMap = {
     { num: 'Ch 6', title: 'Social Structure & Change', hiTitle: 'सामाजिक संरचना एवं परिवर्तन' },
   ],
   eng: [
-    { num: 'Unit 1', title: 'Hornbill: Prose', hiTitle: 'गद्य खंड (Hornbill)' },
-    { num: 'Unit 2', title: 'Hornbill: Poetry', hiTitle: 'पद्य खंड (Poetry)' },
-    { num: 'Unit 3', title: 'Snapshots: Supplementary Reader', hiTitle: 'पूरक पाठ्यपुस्तक (Snapshots)' },
-    { num: 'Unit 4', title: 'Grammar & Writing Skills', hiTitle: 'व्याकरण एवं लेखन कौशल' },
+    { num: 'Ch 1', title: 'The Portrait of a Lady', hiTitle: 'एक महिला का चित्र (Hornbill)' },
+    { num: 'Ch 2', title: "We're Not Afraid to Die", hiTitle: 'हम मरने से नहीं डरते (Hornbill)' },
+    { num: 'Ch 3', title: 'Discovering Tut: the Saga Continues', hiTitle: 'टुट की खोज (Hornbill)' },
+    { num: 'Ch 4', title: 'The Adventure', hiTitle: 'द एडवेंचर (Hornbill)' },
+    { num: 'Ch 5', title: 'Silk Road', hiTitle: 'रेशम मार्ग (Hornbill)' },
+    { num: 'Poems', title: 'Hornbill: Complete Poetry', hiTitle: 'काव्य खंड (Hornbill Poetry)' },
+    { num: 'Supp', title: 'Snapshots: Supplementary Reader', hiTitle: 'पूरक पाठ्यपुस्तक (Snapshots)' },
+    { num: 'Gram', title: 'Grammar & Writing Skills', hiTitle: 'व्याकरण एवं लेखन कौशल' },
   ],
   hin: [
     { num: 'खंड 1', title: 'Gadya Khand (Aroh)', hiTitle: 'गद्य खंड (आरोह)' },
@@ -561,10 +588,17 @@ const CLASS_12_SYLLABUS: SubjectChapterMap = {
     { num: 'Chg 2', title: 'Social Movements', hiTitle: 'सामाजिक आंदोलन' },
   ],
   eng: [
-    { num: 'Unit 1', title: 'Flamingo: Prose', hiTitle: 'गद्य खंड (Flamingo)' },
-    { num: 'Unit 2', title: 'Flamingo: Poetry', hiTitle: 'पद्य खंड (Poetry)' },
-    { num: 'Unit 3', title: 'Vistas: Supplementary Reader', hiTitle: 'पूरक पाठ्यपुस्तक (Vistas)' },
-    { num: 'Unit 4', title: 'Reading, Notice, Letter & Article', hiTitle: 'पठन एवं लेखन कौशल' },
+    { num: 'Ch 1', title: 'The Last Lesson', hiTitle: 'अंतिम पाठ (Flamingo)' },
+    { num: 'Ch 2', title: 'Lost Spring', hiTitle: 'खोया हुआ बसंत (Flamingo)' },
+    { num: 'Ch 3', title: 'Deep Water', hiTitle: 'गहरा पानी (Flamingo)' },
+    { num: 'Ch 4', title: 'The Rattrap', hiTitle: 'चूहेदानी (Flamingo)' },
+    { num: 'Ch 5', title: 'Indigo', hiTitle: 'नील (Indigo)' },
+    { num: 'Ch 6', title: 'Poets and Pancakes', hiTitle: 'कवि और पैनकेक (Flamingo)' },
+    { num: 'Ch 7', title: 'The Interview', hiTitle: 'साक्षात्कार (Flamingo)' },
+    { num: 'Ch 8', title: 'Going Places', hiTitle: 'सपनों की दुनिया (Flamingo)' },
+    { num: 'Poems', title: 'Flamingo: Complete Poetry', hiTitle: 'काव्य खंड (Flamingo Poetry)' },
+    { num: 'Supp', title: 'Vistas: Supplementary Reader', hiTitle: 'पूरक पाठ्यपुस्तक (Vistas)' },
+    { num: 'Gram', title: 'Reading, Notice, Letter & Article', hiTitle: 'पठन एवं लेखन कौशल' },
   ],
   hin: [
     { num: 'खंड 1', title: 'Gadya Khand (Aroh)', hiTitle: 'गद्य खंड (आरोह)' },
@@ -600,4 +634,202 @@ export function getSyllabusChapters(classLevel: string, subjectId: string): Syll
     return [...c11, ...c12];
   }
   return SYLLABUS_CATALOG[classLevel]?.[subjectId] || [];
+}
+
+// Map featured sample chapters from DEFAULT_DATA onto their exact NCERT catalog slots to avoid duplicates
+const FEATURED_SLOT_IDS: Record<string, string> = {
+  'JEE|Class 12|phy|Ch 9': 'phy-1',
+  'UP Board|Class 12|phy|Ch 1': 'phy-2',
+  'NEET|Class 12|chem|Ch 3': 'chem-1',
+  'JEE|Class 12|math|Ch 7': 'math-1',
+  'NEET|Class 12|bio|Ch 5': 'bio-1',
+  'UP Board|Class 10|sci|Ch 9': 'sci-10-1',
+};
+
+const SENIOR_CLASSES = new Set(['Class 11', 'Class 12']);
+const JEE_SUBJECTS = ['phy', 'chem', 'math'] as const;
+const NEET_SUBJECTS = ['phy', 'chem', 'bio'] as const;
+
+let cachedBaseChapters: Chapter[] | null = null;
+let cachedCatalogIds: Set<string> | null = null;
+
+function buildBaseCatalogChapters(): Chapter[] {
+  if (cachedBaseChapters) return cachedBaseChapters;
+
+  const sampleById = new Map(DEFAULT_DATA.chapters.map((c) => [c.id, c]));
+  const subjectNameById = new Map(DEFAULT_DATA.subjects.map((s) => [s.id, s.name]));
+  const chapters: Chapter[] = [];
+  const usedSampleIds = new Set<string>();
+
+  const pushChapter = (
+    slotKey: string,
+    defaultId: string,
+    meta: {
+      subjectId: string;
+      board: string;
+      classLevel: string;
+      stream: string;
+      examFocus: string;
+      tag: 'Board' | 'Important';
+      preset: SyllabusChapterPreset;
+    },
+  ) => {
+    const featuredId = FEATURED_SLOT_IDS[slotKey];
+    const id = featuredId || defaultId;
+    const sample = featuredId ? sampleById.get(featuredId) : undefined;
+    if (featuredId) usedSampleIds.add(featuredId);
+
+    const subjName = subjectNameById.get(meta.subjectId) || meta.subjectId.toUpperCase();
+    const boardLabel = meta.board === 'All' ? meta.examFocus : `${meta.board} · ${meta.examFocus}`;
+
+    chapters.push({
+      id,
+      subjectId: meta.subjectId,
+      board: meta.board,
+      classLevel: meta.classLevel,
+      stream: meta.stream,
+      examFocus: meta.examFocus,
+      tag: sample?.tag || meta.tag,
+      published: true,
+      num: meta.preset.num,
+      title: meta.preset.title,
+      hiTitle: meta.preset.hiTitle,
+      duration: sample?.duration || '15 min read',
+      summary:
+        sample?.summary ||
+        `${meta.classLevel} (${boardLabel}) · ${subjName} — ${meta.preset.title} (${meta.preset.hiTitle}). Full NCERT syllabus notes, formula sheet, audio recap & MCQs.`,
+      formulas: sample?.formulas || [],
+      pdfUrl: sample?.pdfUrl || '',
+      formulaPdfUrl: sample?.formulaPdfUrl || '',
+      imageUrl: sample?.imageUrl || '',
+      videoTitle: sample?.videoTitle || `${meta.preset.title} — One-Shot Revision`,
+      videoUrl: sample?.videoUrl || '',
+      audioTitle: sample?.audioTitle || `${meta.preset.title} — Audio Recap`,
+      audioUrl: sample?.audioUrl || '',
+      audioLength: sample?.audioLength || '04:00',
+    });
+  };
+
+  for (const classLevel of ['Class 9', 'Class 10', 'Class 11', 'Class 12'] as const) {
+    const map = SYLLABUS_CATALOG[classLevel];
+    if (!map) continue;
+    const clsSlug = classLevel.toLowerCase().replace(/\s+/g, '');
+    const isSenior = SENIOR_CLASSES.has(classLevel);
+
+    // 1. Strict Board tracks (separate CBSE and UP Board IDs so Admin can attach separate PDFs/videos)
+    for (const board of ['CBSE', 'UP Board'] as const) {
+      const boardSlug = board.toLowerCase().replace(/\s+/g, '');
+      for (const [subjectId, presets] of Object.entries(map)) {
+        for (const preset of presets) {
+          const numSlug = preset.num.toLowerCase().replace(/[^a-z0-9]+/g, '');
+          pushChapter(
+            `${board}|${classLevel}|${subjectId}|${preset.num}`,
+            `ch-${boardSlug}-${clsSlug}-${subjectId}-${numSlug}`,
+            {
+              subjectId,
+              board,
+              classLevel,
+              stream: isSenior ? 'All' : '',
+              examFocus: 'Boards',
+              tag: 'Board',
+              preset,
+            },
+          );
+        }
+      }
+    }
+
+    // 2. Strict JEE track (Class 11 & 12 PCM; also visible to Dropper JEE)
+    if (isSenior) {
+      for (const subjectId of JEE_SUBJECTS) {
+        const presets = map[subjectId] || [];
+        for (const preset of presets) {
+          const numSlug = preset.num.toLowerCase().replace(/[^a-z0-9]+/g, '');
+          pushChapter(
+            `JEE|${classLevel}|${subjectId}|${preset.num}`,
+            `ch-jee-${clsSlug}-${subjectId}-${numSlug}`,
+            {
+              subjectId,
+              board: 'All',
+              classLevel,
+              stream: 'PCM',
+              examFocus: 'JEE',
+              tag: 'Important',
+              preset,
+            },
+          );
+        }
+      }
+
+      // 3. Strict NEET track (Class 11 & 12 PCB; also visible to Dropper NEET)
+      for (const subjectId of NEET_SUBJECTS) {
+        const presets = map[subjectId] || [];
+        for (const preset of presets) {
+          const numSlug = preset.num.toLowerCase().replace(/[^a-z0-9]+/g, '');
+          pushChapter(
+            `NEET|${classLevel}|${subjectId}|${preset.num}`,
+            `ch-neet-${clsSlug}-${subjectId}-${numSlug}`,
+            {
+              subjectId,
+              board: 'All',
+              classLevel,
+              stream: 'PCB',
+              examFocus: 'NEET',
+              tag: 'Important',
+              preset,
+            },
+          );
+        }
+      }
+    }
+  }
+
+  for (const sample of DEFAULT_DATA.chapters) {
+    if (!usedSampleIds.has(sample.id)) chapters.push(sample);
+  }
+
+  cachedBaseChapters = chapters;
+  cachedCatalogIds = new Set(chapters.map((c) => c.id));
+  return cachedBaseChapters;
+}
+
+export function isCatalogChapterId(id: string): boolean {
+  if (!cachedCatalogIds) buildBaseCatalogChapters();
+  return cachedCatalogIds?.has(id) ?? false;
+}
+
+/**
+ * Always guarantees all 16 Class 9–12 / Stream subjects are present,
+ * while letting remote Supabase or Admin Panel edits override by id.
+ */
+export function mergeAllSubjects(customSubjects: Subject[] = []): Subject[] {
+  const map = new Map<string, Subject>();
+  for (const s of DEFAULT_DATA.subjects) map.set(s.id, s);
+  for (const s of customSubjects) map.set(s.id, s);
+  return Array.from(map.values());
+}
+
+/**
+ * Returns the complete auto-seeded Class 9–12 / Board / Stream / JEE / NEET chapter catalog
+ * merged with any Supabase or Admin Panel overrides (remote/admin entries always win by id).
+ */
+export function buildFullSyllabusChapters(customChapters: Chapter[] = []): Chapter[] {
+  const base = buildBaseCatalogChapters();
+  if (!customChapters || customChapters.length === 0) return base;
+
+  const overrideMap = new Map<string, Chapter>();
+  for (const ch of customChapters) overrideMap.set(ch.id, ch);
+
+  const seenIds = new Set<string>();
+  const merged: Chapter[] = [];
+  for (const ch of base) {
+    seenIds.add(ch.id);
+    const ov = overrideMap.get(ch.id);
+    merged.push(ov ? { ...ch, ...ov } : ch);
+  }
+  const extras: Chapter[] = [];
+  for (const ch of customChapters) {
+    if (!seenIds.has(ch.id)) extras.push(ch);
+  }
+  return extras.length > 0 ? [...extras, ...merged] : merged;
 }

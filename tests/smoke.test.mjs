@@ -134,3 +134,30 @@ test('Private IndexedDB offline store, watermark, and MediaSession audio control
   assert.match(reader, /StudySphere ·/);
   assert.ok(!reader.includes('Downloads folder'), 'Must not claim public Downloads folder export');
 });
+
+test('PDF audit bug fixes: Ray Optics Ch 9, default streak 0, formatted exam dates, masked email', () => {
+  const seed = fs.readFileSync(path.join(root, 'src', 'lib', 'seed.ts'), 'utf8');
+  assert.match(seed, /streak:\s*0,/);
+  assert.match(seed, /num:\s*'Ch 9',\s*\n\s*title:\s*'Ray Optics/);
+  const utils = fs.readFileSync(path.join(root, 'src', 'lib', 'utils.ts'), 'utf8');
+  assert.match(utils, /export function formatExamDate/);
+  assert.match(utils, /export function maskEmail/);
+  const app = fs.readFileSync(path.join(root, 'src', 'components', 'StudySphereApp.tsx'), 'utf8');
+  assert.match(app, /buildFullSyllabusChapters/);
+  assert.match(app, /mergeAllSubjects/);
+  assert.match(app, /formatExamDate\(cd\.targetDate\)/);
+  assert.match(app, /maskEmail\(sessionEmail\)/);
+  assert.match(app, /Start Studying · First Step/);
+  assert.match(app, /Freeze: saves your streak automatically/);
+  assert.match(app, /u\.xp <= 0/);
+  const cloud = fs.readFileSync(path.join(root, 'src', 'lib', 'cloud.ts'), 'utf8');
+  assert.match(cloud, /selected_exam === 'JEE' \|\| r\.selected_exam === 'NEET'/);
+  const syllabus = fs.readFileSync(path.join(root, 'src', 'lib', 'syllabus.ts'), 'utf8');
+  assert.match(syllabus, /export function buildFullSyllabusChapters/);
+  assert.match(syllabus, /export function mergeAllSubjects/);
+  assert.match(syllabus, /export function isCatalogChapterId/);
+  assert.match(syllabus, /The Fun They Had/);
+  assert.match(syllabus, /A Letter to God/);
+  assert.match(syllabus, /The Portrait of a Lady/);
+  assert.match(syllabus, /The Last Lesson/);
+});
