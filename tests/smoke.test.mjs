@@ -110,3 +110,13 @@ test('Seed defines all 6 separate exam countdown dates and components keep >=12p
     assert.ok(!tiny, `Tiny sub-12px font found in ${file}: ${tiny?.join(', ')}`);
   }
 });
+
+test('Private IndexedDB offline store, watermark, and MediaSession audio controls are wired', () => {
+  const store = fs.readFileSync(path.join(root, 'src', 'lib', 'offlineStore.ts'), 'utf8');
+  assert.match(store, /studysphere_offline_v1/);
+  assert.match(store, /clearAllOfflineAssets/);
+  const reader = fs.readFileSync(path.join(root, 'src', 'components', 'ChapterReader.tsx'), 'utf8');
+  assert.match(reader, /mediaSession/);
+  assert.match(reader, /StudySphere ·/);
+  assert.ok(!reader.includes('Downloads folder'), 'Must not claim public Downloads folder export');
+});

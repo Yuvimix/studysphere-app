@@ -1,13 +1,13 @@
 'use client';
 
-import type { Chapter, ChapterTab, LangMode, McqItem, NotesReadMode, Subject } from '@/lib/types';
 import {
-  downloadTextFile,
-  sanitizeHttpsUrl,
-  toPdfDownloadUrl,
-  toPdfPreviewUrl,
-  toYouTubeEmbedUrl,
-} from '@/lib/utils';
+  type OfflineAssetKind,
+  deleteOfflineAsset,
+  getOfflineAsset,
+  saveOfflineAsset,
+} from '@/lib/offlineStore';
+import type { Chapter, ChapterTab, LangMode, McqItem, NotesReadMode, Subject } from '@/lib/types';
+import { sanitizeHttpsUrl, toPdfPreviewUrl, toYouTubeEmbedUrl } from '@/lib/utils';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -20,14 +20,18 @@ import {
   FileText,
   Flag,
   Headphones,
+  Loader2,
   Maximize2,
   Minimize2,
   PanelRightClose,
   PanelRightOpen,
   Pause,
   Play,
+  RotateCcw,
+  RotateCw,
   Sparkles,
   StickyNote,
+  Trash2,
   Video,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -38,6 +42,7 @@ interface ChapterReaderProps {
   siblingChapters?: Chapter[];
   subject?: Subject;
   lang: LangMode;
+  studentName?: string;
   mcqs: McqItem[];
   initialTab?: ChapterTab;
   isBookmarked: boolean;
@@ -48,6 +53,7 @@ interface ChapterReaderProps {
   onBack: () => void;
   onToggleBookmark: () => void;
   onSaveOffline: () => void;
+  onOfflineChanged?: () => void;
   onMarkNote: () => void;
   onMarkVideo: () => void;
   onMarkAudio: () => void;
@@ -73,11 +79,19 @@ const TABS: { id: ChapterTab; label: string; hi: string; icon: typeof FileText }
 
 const QUICK_NOTE_PREFIX = 'studysphere_quicknote_v1_';
 
+function formatAudioTime(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return '00:00';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
 export default function ChapterReader({
   chapter,
   siblingChapters = [],
   subject,
   lang,
+  studentName = 'Student',
   mcqs,
   initialTab = 'notes',
   isBookmarked,
@@ -88,6 +102,7 @@ export default function ChapterReader({
   onBack,
   onToggleBookmark,
   onSaveOffline,
+  onOfflineChanged,
   onMarkNote,
   onMarkVideo,
   onMarkAudio,
@@ -106,7 +121,17 @@ export default function ChapterReader({
   const [dir, setDir] = useState(1);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const [progress, setProgress] = useState(24);
+  const [progress, setProgress] = useState(0);
+  const [audioCurrentTime, setAudioCurrentTime] = useState(0);
+  const [audioDuration, setAudioDuration] = useState(0);
+  const [offlineSavedMap, setOfflineSavedMap] = useState<Record<OfflineAssetKind, boolean>>({
+    note: false,
+    formula: false,
+    audio: false,
+  });
+  const [offlineBusy, setOfflineBusy] = useState<OfflineAssetKind | null>(null);
+  const [offlineAudioBlobUrl, setOfflineAudioBlobUrl] = useState<string>('');
+  const [offlinePdfBlobUrl, setOfflinePdfBlobUrl] = useState<string>('');
   const [noteFontSize, setNoteFontSize] = useState(16);
   const [readMode, setReadMode] = useState<NotesReadMode>('glass');
   const [focusMode, setFocusMode] = useState(false);
@@ -122,6 +147,7 @@ export default function ChapterReader({
   >({});
   const [gradingId, setGradingId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const watermarkLabel = `StudySphere · ${studentName || 'Student'}`;
   const dragStart = useRef<{ x: number; y: number } | null>(null);
   const edgeStart = useRef<number | null>(null);
 
@@ -132,7 +158,6 @@ export default function ChapterReader({
   const activeRawPdf =
     pdfChoice === 'formula' && safeFormulaPdf ? safeFormulaPdf : safeNotesPdf || safeFormulaPdf;
   const activePreviewUrl = toPdfPreviewUrl(activeRawPdf);
-  const activeDownloadUrl = toPdfDownloadUrl(activeRawPdf);
 
   useEffect(() => {
     try {
@@ -194,8 +219,46 @@ export default function ChapterReader({
     onBestMcqScore(score, mcqs.length);
   }, [answers, gradedMap, mcqs, chapter.id, onBestMcqScore]);
 
+  // Load private in-app offline status & blob URLs for this chapter
   useEffect(() => {
-    if (!playing || chapter.audioUrl) return;
+    let active = true;
+    const createdUrls: string[] = [];
+    (async () => {
+      const [noteRec, formulaRec, audioRec] = await Promise.all([
+        getOfflineAsset(chapter.id, 'note'),
+        getOfflineAsset(chapter.id, 'formula'),
+        getOfflineAsset(chapter.id, 'audio'),
+      ]);
+      if (!active) return;
+      setOfflineSavedMap({
+        note: Boolean(noteRec),
+        formula: Boolean(formulaRec),
+        audio: Boolean(audioRec),
+      });
+      if (audioRec?.blob) {
+        const u = URL.createObjectURL(audioRec.blob);
+        createdUrls.push(u);
+        setOfflineAudioBlobUrl(u);
+      } else {
+        setOfflineAudioBlobUrl('');
+      }
+      const pdfRec = pdfChoice === 'formula' ? formulaRec : noteRec;
+      if (pdfRec?.blob) {
+        const u = URL.createObjectURL(pdfRec.blob);
+        createdUrls.push(u);
+        setOfflinePdfBlobUrl(u);
+      } else {
+        setOfflinePdfBlobUrl('');
+      }
+    })();
+    return () => {
+      active = false;
+      for (const u of createdUrls) URL.revokeObjectURL(u);
+    };
+  }, [chapter.id, pdfChoice]);
+
+  useEffect(() => {
+    if (!playing || chapter.audioUrl || offlineAudioBlobUrl) return;
     const id = window.setInterval(() => {
       setProgress((prev) => {
         if (prev + speed * 2 >= 100) {
@@ -207,7 +270,7 @@ export default function ChapterReader({
       });
     }, 500);
     return () => window.clearInterval(id);
-  }, [playing, speed, chapter.audioUrl, onMarkAudio]);
+  }, [playing, speed, chapter.audioUrl, offlineAudioBlobUrl, onMarkAudio]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -215,8 +278,45 @@ export default function ChapterReader({
     }
   }, [speed]);
 
+  const effectiveAudioSrc = offlineAudioBlobUrl || sanitizeHttpsUrl(chapter.audioUrl);
+
+  // MediaSession lock-screen / headset controls when real audio is present
+  useEffect(() => {
+    if (!effectiveAudioSrc || typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: chapter.audioTitle || chapter.title,
+        artist: 'StudySphere',
+        album: subject?.name || chapter.classLevel,
+      });
+      navigator.mediaSession.setActionHandler('play', () => {
+        audioRef.current?.play().catch(() => {});
+        setPlaying(true);
+      });
+      navigator.mediaSession.setActionHandler('pause', () => {
+        audioRef.current?.pause();
+        setPlaying(false);
+      });
+      navigator.mediaSession.setActionHandler('seekbackward', () => {
+        if (audioRef.current) {
+          audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 10);
+        }
+      });
+      navigator.mediaSession.setActionHandler('seekforward', () => {
+        if (audioRef.current && Number.isFinite(audioRef.current.duration)) {
+          audioRef.current.currentTime = Math.min(
+            audioRef.current.duration,
+            audioRef.current.currentTime + 10,
+          );
+        }
+      });
+    } catch {
+      // Ignore MediaSession errors on unsupported WebViews
+    }
+  }, [effectiveAudioSrc, chapter.audioTitle, chapter.title, chapter.classLevel, subject?.name]);
+
   const toggleAudio = () => {
-    if (chapter.audioUrl && audioRef.current) {
+    if (effectiveAudioSrc && audioRef.current) {
       if (playing) {
         audioRef.current.pause();
         setPlaying(false);
@@ -229,37 +329,129 @@ export default function ChapterReader({
     setPlaying((p) => !p);
   };
 
+  const skipAudio = (deltaSec: number) => {
+    if (effectiveAudioSrc && audioRef.current) {
+      const dur = Number.isFinite(audioRef.current.duration) ? audioRef.current.duration : 0;
+      const next = Math.max(
+        0,
+        Math.min(dur || audioRef.current.currentTime + 60, audioRef.current.currentTime + deltaSec),
+      );
+      audioRef.current.currentTime = next;
+      setAudioCurrentTime(next);
+    } else {
+      setProgress((p) => Math.max(0, Math.min(100, p + (deltaSec > 0 ? 10 : -10))));
+    }
+  };
+
   const cycleSpeed = () => {
-    const list = [1, 1.25, 1.5, 2];
+    const list = [0.75, 1, 1.25, 1.5, 2];
     setSpeed(list[(list.indexOf(speed) + 1) % list.length]);
   };
 
-  const cacheUrlViaSw = (rawUrl: string) => {
-    const safe = sanitizeHttpsUrl(rawUrl);
-    if (!safe || typeof navigator === 'undefined' || !navigator.serviceWorker?.controller) return;
-    navigator.serviceWorker.controller.postMessage({ type: 'CACHE_ASSET', url: safe });
+  const saveOfflineKind = async (kind: OfflineAssetKind) => {
+    if (offlineBusy) return;
+    setOfflineBusy(kind);
+    const metaLabel = `${chapter.num} · ${chapter.classLevel} · ${chapter.examFocus}`;
+    const sourceUrl =
+      kind === 'audio' ? chapter.audioUrl : kind === 'formula' ? chapter.formulaPdfUrl : chapter.pdfUrl;
+    const textSnapshot =
+      kind === 'note'
+        ? `${chapter.num}: ${chapter.title}\n${chapter.summary}`
+        : kind === 'formula'
+          ? chapter.formulas.join('\n')
+          : undefined;
+    const res = await saveOfflineAsset({
+      chapterId: chapter.id,
+      kind,
+      title: chapter.title,
+      hiTitle: chapter.hiTitle,
+      metaLabel,
+      sourceUrl,
+      textSnapshot,
+    });
+    setOfflineBusy(null);
+    if (!res.ok) {
+      onToast(
+        res.error === 'CORS_BLOCKED'
+          ? lang === 'hi'
+            ? 'यह ऑडियो लिंक इन-ऐप डाउनलोड ब्लॉक करता है (CORS)। सीधे स्ट्रीम करें।'
+            : 'This audio host blocks in-app download (CORS). Stream directly instead.'
+          : lang === 'hi'
+            ? 'ऑफ़लाइन सेव नहीं हो पाया।'
+            : 'Could not save offline right now.',
+      );
+      return;
+    }
+    setOfflineSavedMap((prev) => ({ ...prev, [kind]: true }));
+    onSaveOffline();
+    onOfflineChanged?.();
+    if (kind === 'audio' || kind === 'note' || kind === 'formula') {
+      const rec = await getOfflineAsset(chapter.id, kind);
+      if (rec?.blob) {
+        const blobUrl = URL.createObjectURL(rec.blob);
+        if (kind === 'audio') setOfflineAudioBlobUrl(blobUrl);
+        else if (
+          (kind === 'formula' && pdfChoice === 'formula') ||
+          (kind === 'note' && pdfChoice === 'notes')
+        ) {
+          setOfflinePdfBlobUrl(blobUrl);
+        }
+      }
+    }
+    onToast(
+      res.mode === 'binary'
+        ? lang === 'hi'
+          ? 'ऐप के अंदर प्राइवेट रूप से सेव हो गया ✓'
+          : 'Saved privately inside app ✓'
+        : lang === 'hi'
+          ? 'ऑफ़लाइन नोट्स स्नैपशॉट सेव हुआ ✓'
+          : 'Saved offline snapshot inside app ✓',
+    );
+  };
+
+  const deleteOfflineKind = async (kind: OfflineAssetKind) => {
+    if (offlineBusy) return;
+    setOfflineBusy(kind);
+    await deleteOfflineAsset(chapter.id, kind);
+    setOfflineBusy(null);
+    setOfflineSavedMap((prev) => ({ ...prev, [kind]: false }));
+    if (kind === 'audio' && offlineAudioBlobUrl) {
+      URL.revokeObjectURL(offlineAudioBlobUrl);
+      setOfflineAudioBlobUrl('');
+    }
+    if (kind !== 'audio' && offlinePdfBlobUrl) {
+      URL.revokeObjectURL(offlinePdfBlobUrl);
+      setOfflinePdfBlobUrl('');
+    }
+    onOfflineChanged?.();
+    onToast(lang === 'hi' ? 'ऑफ़लाइन कॉपी डिलीट हो गई' : 'Deleted offline copy');
+  };
+
+  const openOfflineKind = (kind: OfflineAssetKind) => {
+    if (kind === 'note') {
+      setPdfChoice('notes');
+      setTabIdx(TABS.findIndex((t) => t.id === 'notes'));
+      onToast(lang === 'hi' ? 'प्राइवेट ऑफ़लाइन कॉपी खुली ✓' : 'Opened private offline copy ✓');
+    } else if (kind === 'formula') {
+      setPdfChoice('formula');
+      setTabIdx(TABS.findIndex((t) => t.id === 'formula'));
+      onToast(lang === 'hi' ? 'ऑफ़लाइन फ़ॉर्मूला शीट खुली ✓' : 'Opened offline formula sheet ✓');
+    } else {
+      setTabIdx(TABS.findIndex((t) => t.id === 'audio'));
+      if (effectiveAudioSrc && audioRef.current) {
+        audioRef.current.play().catch(() => {});
+        setPlaying(true);
+      }
+    }
   };
 
   const handleDownloadAction = () => {
-    onSaveOffline();
-    if (activeRawPdf) {
-      cacheUrlViaSw(activeRawPdf);
-      window.open(activeDownloadUrl || activeRawPdf, '_blank', 'noopener,noreferrer');
-      onToast(pdfChoice === 'formula' ? 'Opening Formula PDF download…' : 'Opening Notes PDF download…');
-      return;
+    const targetKind: OfflineAssetKind = tab === 'formula' || pdfChoice === 'formula' ? 'formula' : 'note';
+    if (offlineSavedMap[targetKind]) {
+      openOfflineKind(targetKind);
+    } else {
+      void saveOfflineKind(targetKind);
     }
-    const lines = [
-      'StudySphere Formula Sheet',
-      `${chapter.num}: ${chapter.title}`,
-      `${chapter.classLevel} | ${chapter.board}${chapter.stream ? ` | ${chapter.stream}` : ''} | ${chapter.examFocus}`,
-      '',
-      'Summary:',
-      chapter.summary,
-      '',
-      'Key Formulas:',
-      ...chapter.formulas.map((f) => `- ${f}`),
-    ].join('\n');
-    downloadTextFile(`${chapter.title.replace(/[^a-z0-9]+/gi, '_')}_FormulaSheet.txt`, lines);
   };
 
   const currentIdx = siblingChapters.findIndex((c) => c.id === chapter.id);
@@ -656,23 +848,79 @@ export default function ChapterReader({
                             </button>
                           )}
                         </div>
-                        <a
-                          href={activeRawPdf}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-semibold flex items-center gap-1 shrink-0"
-                        >
-                          <ExternalLink className="w-3 h-3" />
-                          Open
-                        </a>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {offlineSavedMap[pdfChoice === 'formula' ? 'formula' : 'note'] ? (
+                            <>
+                              <span
+                                className="px-2.5 py-1 rounded-full text-[12px] font-bold"
+                                style={{ background: 'rgba(16,185,129,0.16)', color: 'var(--accent-2)' }}
+                              >
+                                ✓ {lang === 'hi' ? 'ऑफ़लाइन' : 'Offline'}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={offlineBusy !== null}
+                                onClick={() =>
+                                  void deleteOfflineKind(pdfChoice === 'formula' ? 'formula' : 'note')
+                                }
+                                className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-bold flex items-center gap-1"
+                                style={{ color: 'var(--accent-danger)' }}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                {lang === 'hi' ? 'हटाएँ' : 'Delete'}
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={offlineBusy !== null}
+                              onClick={() =>
+                                void saveOfflineKind(pdfChoice === 'formula' ? 'formula' : 'note')
+                              }
+                              className="primary-btn rounded-full px-3 py-1 text-[12px] font-bold flex items-center gap-1 disabled:opacity-60"
+                            >
+                              {offlineBusy ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Download className="w-3.5 h-3.5" />
+                              )}
+                              {lang === 'hi' ? 'इन-ऐप सेव' : 'Save Offline'}
+                            </button>
+                          )}
+                          <a
+                            href={activeRawPdf}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-semibold flex items-center gap-1 shrink-0"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            Open
+                          </a>
+                        </div>
                       </div>
-                      <iframe
-                        key={activePreviewUrl}
-                        src={activePreviewUrl}
-                        title={`${chapter.title} PDF`}
-                        className="flex-1 w-full h-full border-0 bg-white/95"
-                        allow="autoplay"
-                      />
+                      <div className="relative flex-1 min-h-0 flex">
+                        <iframe
+                          key={offlinePdfBlobUrl || activePreviewUrl}
+                          src={offlinePdfBlobUrl || activePreviewUrl}
+                          title={`${chapter.title} PDF`}
+                          className="flex-1 w-full h-full border-0 bg-white/95"
+                          allow="autoplay"
+                        />
+                        {/* Subtle anti-piracy watermark (pointer-events-none so scrolling/zooming stays 100% normal) */}
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none select-none absolute inset-0 overflow-hidden flex items-center justify-center"
+                        >
+                          <div className="grid grid-cols-2 gap-16 -rotate-24 opacity-[0.09] text-slate-900 text-[15px] font-bold tracking-wide whitespace-nowrap">
+                            <span>{watermarkLabel}</span>
+                            <span>{watermarkLabel}</span>
+                            <span>{watermarkLabel}</span>
+                            <span>{watermarkLabel}</span>
+                            <span>{watermarkLabel}</span>
+                            <span>{watermarkLabel}</span>
+                          </div>
+                        </div>
+                      </div>
                     </div>
 
                     {/* Right ~30%: Collapsible Summary, Formulas & Quick Note */}
@@ -690,7 +938,17 @@ export default function ChapterReader({
               ) : (
                 <div className="scroll-pane flex-1">
                   <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-3 pb-4">
-                    {summaryContent}
+                    <div className="relative">
+                      {summaryContent}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none select-none absolute inset-0 overflow-hidden flex items-center justify-center rounded-[24px]"
+                      >
+                        <div className="-rotate-20 opacity-[0.07] text-[15px] font-bold tracking-wide whitespace-nowrap">
+                          {watermarkLabel}
+                        </div>
+                      </div>
+                    </div>
                     <div className="glass rounded-[24px] p-5 flex flex-col justify-center items-center text-center space-y-2.5">
                       <div
                         className="w-14 h-14 rounded-2xl flex items-center justify-center"
@@ -703,17 +961,42 @@ export default function ChapterReader({
                       </div>
                       <p className="text-[14px] max-w-xs" style={{ color: 'var(--text-sub)' }}>
                         {lang === 'hi'
-                          ? 'इस अध्याय का PDF नोट्स या फ़ॉर्मूला शीट यहाँ सीधा खुलेगा। तब तक सारांश और सूत्र पढ़ें!'
-                          : 'Attach a Google Drive or NCERT PDF link in Admin Panel and it will open right here inside the app.'}
+                          ? 'इस अध्याय का PDF नोट्स यहाँ सीधा खुलेगा। तब तक सारांश और सूत्र ऑफ़लाइन सेव करें!'
+                          : 'Attach a Google Drive or NCERT PDF link in Admin Panel and it opens right here. Save the summary privately in-app meanwhile!'}
                       </p>
-                      <button
-                        type="button"
-                        onClick={handleDownloadAction}
-                        className="glass-btn rounded-full px-4 py-2 text-[13.5px] font-bold flex items-center gap-1.5"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        Save Summary Sheet
-                      </button>
+                      {offlineSavedMap.note ? (
+                        <div className="flex flex-wrap justify-center gap-2">
+                          <span
+                            className="glass-btn rounded-full px-4 py-2 text-[13.5px] font-bold"
+                            style={{ color: 'var(--accent-2)' }}
+                          >
+                            ✓ {lang === 'hi' ? 'इन-ऐप सेव्ड' : 'Saved In-App'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void deleteOfflineKind('note')}
+                            className="glass-btn rounded-full px-4 py-2 text-[13.5px] font-bold flex items-center gap-1.5"
+                            style={{ color: 'var(--accent-danger)' }}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                            {lang === 'hi' ? 'हटाएँ' : 'Delete'}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={offlineBusy !== null}
+                          onClick={handleDownloadAction}
+                          className="primary-btn rounded-full px-4 py-2 text-[13.5px] font-bold flex items-center gap-1.5 disabled:opacity-60"
+                        >
+                          {offlineBusy === 'note' ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Download className="w-4 h-4" />
+                          )}
+                          {lang === 'hi' ? 'ऐप में सेव करें' : 'Save Summary Offline'}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -723,43 +1006,97 @@ export default function ChapterReader({
             {tab === 'formula' && (
               <div className="scroll-pane flex-1">
                 <div className="max-w-5xl mx-auto space-y-4 pb-4">
+                  <div className="glass rounded-[22px] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[14px] font-semibold" style={{ color: 'var(--text-sub)' }}>
+                      {lang === 'hi' ? 'प्राइवेट इन-ऐप फ़ॉर्मूला शीट' : 'Private in-app formula sheet'}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {offlineSavedMap.formula ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openOfflineKind('formula')}
+                            className="glass-btn rounded-full px-3.5 min-h-[38px] text-[13.5px] font-bold"
+                            style={{ color: 'var(--accent-2)' }}
+                          >
+                            ✓ {lang === 'hi' ? 'ऑफ़लाइन उपलब्ध' : 'Open Offline'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={offlineBusy !== null}
+                            onClick={() => void deleteOfflineKind('formula')}
+                            className="glass-btn rounded-full px-3.5 min-h-[38px] text-[13.5px] font-bold flex items-center gap-1"
+                            style={{ color: 'var(--accent-danger)' }}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            {lang === 'hi' ? 'हटाएँ' : 'Delete'}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={offlineBusy !== null}
+                          onClick={() => void saveOfflineKind('formula')}
+                          className="primary-btn rounded-full px-4 min-h-[38px] text-[13.5px] font-bold flex items-center gap-1.5 disabled:opacity-60"
+                        >
+                          {offlineBusy === 'formula' ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Download className="w-4 h-4" />
+                          )}
+                          {lang === 'hi' ? 'ऐप में डाउनलोड करें' : 'Download In-App'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
                   {safeFormulaPdf && (
                     <div className="glass rounded-[24px] p-3 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                         <div className="font-bold text-[16px]">
                           {lang === 'hi' ? 'फ़ॉर्मूला शीट PDF' : 'Formula Sheet PDF'}
                         </div>
-                        <div className="flex items-center gap-2">
-                          <a
-                            href={safeFormulaPdf}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="glass-btn rounded-full px-3.5 min-h-[38px] text-[14.5px] font-semibold flex items-center gap-1.5"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                            {lang === 'hi' ? 'खोलें' : 'Open'}
-                          </a>
-                          <a
-                            href={toPdfDownloadUrl(safeFormulaPdf)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="primary-btn rounded-full px-3.5 min-h-[38px] text-[14.5px] font-bold flex items-center gap-1.5"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            {lang === 'hi' ? 'डाउनलोड' : 'Download'}
-                          </a>
+                        <a
+                          href={safeFormulaPdf}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="glass-btn rounded-full px-3.5 min-h-[38px] text-[14px] font-semibold flex items-center gap-1.5"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          {lang === 'hi' ? 'खोलें' : 'Open'}
+                        </a>
+                      </div>
+                      <div className="relative rounded-[18px] overflow-hidden">
+                        <iframe
+                          src={toPdfPreviewUrl(safeFormulaPdf)}
+                          title={`${chapter.title} formula sheet`}
+                          className="w-full h-[65dvh] border-0 bg-white"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none select-none absolute inset-0 overflow-hidden flex items-center justify-center"
+                        >
+                          <div className="grid grid-cols-2 gap-16 -rotate-24 opacity-[0.09] text-slate-900 text-[15px] font-bold tracking-wide whitespace-nowrap">
+                            <span>{watermarkLabel}</span>
+                            <span>{watermarkLabel}</span>
+                            <span>{watermarkLabel}</span>
+                            <span>{watermarkLabel}</span>
+                          </div>
                         </div>
                       </div>
-                      <iframe
-                        src={toPdfPreviewUrl(safeFormulaPdf)}
-                        title={`${chapter.title} formula sheet`}
-                        className="w-full h-[65dvh] rounded-[18px] border-0 bg-white"
-                      />
                     </div>
                   )}
 
-                  <div className="glass rounded-[24px] p-4 sm:p-5 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
+                  <div className="relative glass rounded-[24px] p-4 sm:p-5 space-y-3 overflow-hidden">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none select-none absolute inset-0 flex items-center justify-center"
+                    >
+                      <div className="-rotate-18 opacity-[0.06] text-[15px] font-bold tracking-wide whitespace-nowrap">
+                        {watermarkLabel}
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 relative">
                       <h3 className="font-bold text-[18px]">
                         {lang === 'hi' ? 'मुख्य सूत्र (Key Formulas)' : 'Key Formulas'}
                       </h3>
@@ -859,9 +1196,20 @@ export default function ChapterReader({
                       <Headphones className="w-6 h-6" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="font-bold text-[15px] truncate">{chapter.audioTitle}</div>
-                      <div className="text-[13.5px]" style={{ color: 'var(--text-sub)' }}>
-                        {chapter.audioLength} · Speed Control Revision Audio
+                      <div className="font-bold text-[16px] truncate">{chapter.audioTitle}</div>
+                      <div
+                        className="text-[13.5px] flex items-center gap-2"
+                        style={{ color: 'var(--text-sub)' }}
+                      >
+                        <span>{chapter.audioLength || 'Audio Revision'}</span>
+                        {offlineSavedMap.audio && (
+                          <span
+                            className="px-2 py-0.5 rounded-full text-[12px] font-bold"
+                            style={{ background: 'rgba(16,185,129,0.16)', color: 'var(--accent-2)' }}
+                          >
+                            ✓ {lang === 'hi' ? 'ऑफ़लाइन' : 'Offline'}
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className={`flex items-end gap-1 h-6 shrink-0 ${playing ? '' : 'eq-paused'}`}>
@@ -871,12 +1219,25 @@ export default function ChapterReader({
                       <div className="eq-bar" style={{ animationDelay: '0.1s' }} />
                     </div>
                   </div>
-                  {safeAudio && (
+                  {effectiveAudioSrc && (
                     <audio
                       ref={audioRef}
-                      src={safeAudio}
+                      src={effectiveAudioSrc}
+                      onLoadedMetadata={(e) => {
+                        const d = e.currentTarget.duration;
+                        if (Number.isFinite(d)) setAudioDuration(d);
+                      }}
+                      onTimeUpdate={(e) => {
+                        const ct = e.currentTarget.currentTime;
+                        const d = e.currentTarget.duration;
+                        setAudioCurrentTime(ct);
+                        if (Number.isFinite(d) && d > 0) {
+                          setProgress((ct / d) * 100);
+                        }
+                      }}
                       onEnded={() => {
                         setPlaying(false);
+                        setProgress(100);
                         onMarkAudio();
                       }}
                     >
@@ -887,53 +1248,114 @@ export default function ChapterReader({
                     <input
                       type="range"
                       min={0}
-                      max={100}
-                      value={progress}
-                      onChange={(e) => setProgress(Number(e.target.value))}
+                      max={effectiveAudioSrc && audioDuration > 0 ? audioDuration : 100}
+                      step={0.5}
+                      value={effectiveAudioSrc && audioDuration > 0 ? audioCurrentTime : progress}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        if (effectiveAudioSrc && audioRef.current && audioDuration > 0) {
+                          audioRef.current.currentTime = val;
+                          setAudioCurrentTime(val);
+                          setProgress((val / audioDuration) * 100);
+                        } else {
+                          setProgress(val);
+                        }
+                      }}
                       className="w-full accent-sky-500"
+                      aria-label="Audio seek bar"
                     />
                     <div
-                      className="flex justify-between text-[12px] font-mono"
+                      className="flex justify-between text-[12.5px] font-mono tabular-nums"
                       style={{ color: 'var(--text-dim)' }}
                     >
-                      <span>{Math.round(progress)}%</span>
-                      <span>{chapter.audioLength}</span>
+                      <span>
+                        {effectiveAudioSrc ? formatAudioTime(audioCurrentTime) : `${Math.round(progress)}%`}
+                      </span>
+                      <span>
+                        {effectiveAudioSrc && audioDuration > 0
+                          ? formatAudioTime(audioDuration)
+                          : chapter.audioLength || '--:--'}
+                      </span>
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <button
+                        type="button"
+                        onClick={() => skipAudio(-10)}
+                        className="glass-btn rounded-full px-3 min-h-[42px] text-[13px] font-bold flex items-center gap-1"
+                        aria-label="Back 10 seconds"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        10s
+                      </button>
+                      <button
+                        type="button"
                         onClick={toggleAudio}
                         className="primary-btn rounded-full px-5 min-h-[42px] text-[14px] font-bold flex items-center gap-1.5"
                       >
                         {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                        <span>{playing ? 'Pause' : 'Play'}</span>
+                        <span>
+                          {playing ? (lang === 'hi' ? 'रोकें' : 'Pause') : lang === 'hi' ? 'चलाएँ' : 'Play'}
+                        </span>
                       </button>
                       <button
+                        type="button"
+                        onClick={() => skipAudio(10)}
+                        className="glass-btn rounded-full px-3 min-h-[42px] text-[13px] font-bold flex items-center gap-1"
+                        aria-label="Forward 10 seconds"
+                      >
+                        10s
+                        <RotateCw className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
                         onClick={cycleSpeed}
                         className="glass-btn rounded-full px-3 min-h-[42px] text-[13.5px] font-mono font-bold"
                       >
                         {speed}x
                       </button>
                     </div>
-                    <div className="flex items-center gap-2">
-                      {safeAudio && (
-                        <button
-                          onClick={() => {
-                            cacheUrlViaSw(safeAudio);
-                            onSaveOffline();
-                            onToast('Audio cached for offline revision!');
-                          }}
-                          className="glass-btn rounded-full px-3 min-h-[42px] text-[13.5px] font-semibold"
-                        >
-                          Cache Audio
-                        </button>
-                      )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {safeAudio &&
+                        (offlineSavedMap.audio ? (
+                          <button
+                            type="button"
+                            disabled={offlineBusy !== null}
+                            onClick={() => void deleteOfflineKind('audio')}
+                            className="glass-btn rounded-full px-3.5 min-h-[42px] text-[13.5px] font-bold flex items-center gap-1.5"
+                            style={{ color: 'var(--accent-danger)' }}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                            {lang === 'hi' ? 'डिलीट' : 'Delete'}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={offlineBusy !== null}
+                            onClick={() => void saveOfflineKind('audio')}
+                            className="glass-btn rounded-full px-3.5 min-h-[42px] text-[13.5px] font-bold flex items-center gap-1.5 disabled:opacity-60"
+                          >
+                            {offlineBusy === 'audio' ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Download className="w-4 h-4" />
+                            )}
+                            {lang === 'hi' ? 'इन-ऐप सेव' : 'Save Offline'}
+                          </button>
+                        ))}
                       <button
+                        type="button"
                         onClick={onMarkAudio}
                         className="glass-btn rounded-full px-3.5 min-h-[42px] text-[13.5px] font-bold"
                       >
-                        {audioDone ? '✓ Listened' : 'Finish (+20 XP)'}
+                        {audioDone
+                          ? lang === 'hi'
+                            ? '✓ सुन लिया'
+                            : '✓ Listened'
+                          : lang === 'hi'
+                            ? 'पूरा (+20 XP)'
+                            : 'Finish (+20 XP)'}
                       </button>
                     </div>
                   </div>

@@ -38,6 +38,13 @@ import {
   openNativeOAuthUrl,
   syncNativeStatusBar,
 } from '@/lib/native';
+import {
+  type OfflineAssetMeta,
+  clearAllOfflineAssets,
+  deleteOfflineAsset,
+  formatStorageBytes,
+  listOfflineAssets,
+} from '@/lib/offlineStore';
 import { DEFAULT_DATA, DEFAULT_SETTINGS, DEFAULT_USER } from '@/lib/seed';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
 import type {
@@ -93,6 +100,7 @@ import {
   EyeOff,
   FileText,
   Flame,
+  HardDrive,
   Headphones,
   HelpCircle,
   Home,
@@ -114,6 +122,7 @@ import {
   Trophy,
   User,
   Video,
+  WifiOff,
   X,
   Zap,
 } from 'lucide-react';
@@ -174,7 +183,12 @@ export default function StudySphereApp() {
   const [menuChapterId, setMenuChapterId] = useState<string | null>(null);
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
   const [chapterInitialTab, setChapterInitialTab] = useState<ChapterTab>('notes');
-  const [savedFilter, setSavedFilter] = useState<'all' | 'bookmarks' | 'offline' | 'mistakes'>('all');
+  const [savedFilter, setSavedFilter] = useState<
+    'all' | 'notes' | 'formulas' | 'audio' | 'bookmarks' | 'mistakes'
+  >('all');
+  const [offlineItems, setOfflineItems] = useState<OfflineAssetMeta[]>([]);
+  const [isOnline, setIsOnline] = useState(true);
+  const [confirmClearOffline, setConfirmClearOffline] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
   const [showAllNotifs, setShowAllNotifs] = useState(false);
@@ -268,6 +282,25 @@ export default function StudySphereApp() {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 2800);
   }, []);
+
+  const refreshOfflineItems = useCallback(async () => {
+    const items = await listOfflineAssets();
+    setOfflineItems(items);
+  }, []);
+
+  useEffect(() => {
+    void refreshOfflineItems();
+    if (typeof window === 'undefined') return;
+    setIsOnline(navigator.onLine);
+    const goOn = () => setIsOnline(true);
+    const goOff = () => setIsOnline(false);
+    window.addEventListener('online', goOn);
+    window.addEventListener('offline', goOff);
+    return () => {
+      window.removeEventListener('online', goOn);
+      window.removeEventListener('offline', goOff);
+    };
+  }, [refreshOfflineItems]);
 
   const recordLocalStudyMinutes = useCallback(
     (mins: number) => {
@@ -1640,6 +1673,23 @@ export default function StudySphereApp() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col relative z-10 min-w-0 p-2.5 sm:p-3.5">
+        {!isOnline && (
+          <div
+            className="rounded-2xl px-4 py-2.5 mb-2 text-[13.5px] font-bold flex items-center justify-center gap-2 shrink-0"
+            style={{
+              background: 'rgba(245,158,11,0.2)',
+              border: '1px solid rgba(245,158,11,0.45)',
+              color: 'var(--text-main)',
+            }}
+          >
+            <WifiOff className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-3)' }} />
+            <span>
+              {isHindi
+                ? 'आप ऑफ़लाइन हैं — सेव्ड नोट्स, फ़ॉर्मूला और ऑडियो ऐप में खुलेंगे।'
+                : "You're offline — your saved Notes, Formulas & Audio still open in-app."}
+            </span>
+          </div>
+        )}
         {/* Admin-controlled Notice / Maintenance Banner */}
         {data.settings.bannerEnabled && data.settings.bannerText && (
           <div
@@ -1964,7 +2014,7 @@ export default function StudySphereApp() {
                             {isHindi ? 'सेव्ड और डाउनलोड' : 'Saved & Downloads'}
                           </div>
                           <div className="text-[14px] tabular-nums" style={{ color: 'var(--text-sub)' }}>
-                            {user.bookmarks.length + user.offlineSaved.length} {isHindi ? 'सेव्ड' : 'saved'} ·{' '}
+                            {user.bookmarks.length + offlineItems.length} {isHindi ? 'सेव्ड' : 'saved'} ·{' '}
                             {user.mistakeIds.length} {isHindi ? 'गलतियाँ' : 'mistakes'}
                           </div>
                         </div>
@@ -2505,31 +2555,91 @@ export default function StudySphereApp() {
                 </div>
               )}
 
-              {/* ================= SAVED (Unified Bookmarks + Offline + Mistakes) ================= */}
+              {/* ================= SAVED (5 Sections: Notes, Formulas, Audio, Bookmarks, Mistakes) ================= */}
               {activeTab === 'saved' && (
                 <div className="max-w-4xl mx-auto space-y-4">
-                  <div className="glass rounded-[24px] p-4 sm:p-5 space-y-3">
-                    <div>
-                      <h2 className="font-bold text-[21px]">
-                        {isHindi ? 'सेव्ड और गलतियाँ' : 'Saved & Downloads'}
-                      </h2>
-                      <p className="text-[14px]" style={{ color: 'var(--text-sub)' }}>
-                        {isHindi
-                          ? 'बुकमार्क, ऑफ़लाइन चैप्टर और गलत MCQs एक ही जगह।'
-                          : 'Bookmarks, offline chapters, and mistake revision in one place.'}
-                      </p>
+                  <div className="glass rounded-[24px] p-4 sm:p-5 space-y-3.5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h2 className="font-bold text-[21px]">
+                          {isHindi ? 'सेव्ड और डाउनलोड' : 'Saved & Downloads'}
+                        </h2>
+                        <p className="text-[14px]" style={{ color: 'var(--text-sub)' }}>
+                          {isHindi
+                            ? 'नोट्स, फ़ॉर्मूला, ऑडियो, बुकमार्क और गलतियाँ — सब ऐप के अंदर प्राइवेट।'
+                            : 'Notes, Formulas, Audio, Bookmarks & Mistakes — stored privately in-app.'}
+                        </p>
+                      </div>
+                      <div
+                        className="rounded-2xl px-3.5 py-2 flex items-center gap-2.5 shrink-0"
+                        style={{
+                          background: 'var(--glass-soft)',
+                          border: '1px solid var(--glass-border)',
+                        }}
+                      >
+                        <HardDrive className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-1)' }} />
+                        <div className="text-[13px] font-bold tabular-nums">
+                          {formatStorageBytes(offlineItems.reduce((s, x) => s + (x.sizeBytes || 0), 0))}{' '}
+                          <span style={{ color: 'var(--text-dim)', fontWeight: 500 }}>
+                            ({offlineItems.length})
+                          </span>
+                        </div>
+                        {offlineItems.length > 0 &&
+                          (confirmClearOffline ? (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await clearAllOfflineAssets();
+                                  setConfirmClearOffline(false);
+                                  setUser((u) => ({ ...u, offlineSaved: [] }));
+                                  await refreshOfflineItems();
+                                  toast(isHindi ? 'सभी डाउनलोड हटाए गए' : 'All downloads cleared');
+                                }}
+                                className="rounded-full px-2.5 py-1 text-[12px] font-bold bg-rose-500 text-white cursor-pointer border-0"
+                              >
+                                {isHindi ? 'पक्का?' : 'Confirm'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmClearOffline(false)}
+                                className="glass-btn rounded-full px-2 py-1 text-[12px] font-semibold"
+                              >
+                                {isHindi ? 'नहीं' : 'No'}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmClearOffline(true)}
+                              className="glass-btn rounded-full px-2.5 py-1 text-[12px] font-bold"
+                              style={{ color: 'var(--accent-danger)' }}
+                            >
+                              {isHindi ? 'सब हटाएँ' : 'Clear All'}
+                            </button>
+                          ))}
+                      </div>
                     </div>
+
                     <div className="flex flex-wrap gap-2">
                       {(
                         [
                           { id: 'all', label: isHindi ? 'सभी' : 'All' },
                           {
-                            id: 'bookmarks',
-                            label: `${isHindi ? 'बुकमार्क' : 'Bookmarks'} (${user.bookmarks.length})`,
+                            id: 'notes',
+                            label: `${isHindi ? 'नोट्स' : 'Notes'} (${offlineItems.filter((x) => x.kind === 'note').length})`,
                           },
                           {
-                            id: 'offline',
-                            label: `${isHindi ? 'ऑफ़लाइन' : 'Offline'} (${user.offlineSaved.length})`,
+                            id: 'formulas',
+                            label: `${isHindi ? 'फ़ॉर्मूला' : 'Formulas'} (${offlineItems.filter((x) => x.kind === 'formula').length})`,
+                          },
+                          {
+                            id: 'audio',
+                            label: `${isHindi ? 'ऑडियो' : 'Audio'} (${offlineItems.filter((x) => x.kind === 'audio').length})`,
+                          },
+                          {
+                            id: 'bookmarks',
+                            label: `${isHindi ? 'बुकमार्क' : 'Bookmarks'} (${user.bookmarks.length})`,
                           },
                           {
                             id: 'mistakes',
@@ -2544,7 +2654,7 @@ export default function StudySphereApp() {
                             setSavedFilter(pill.id);
                             if (pill.id === 'mistakes') resetQuiz(true, 0);
                           }}
-                          className="glass-btn rounded-full px-4 min-h-[40px] text-[14px] font-bold"
+                          className="glass-btn rounded-full px-3.5 min-h-[40px] text-[13.5px] font-bold"
                           style={
                             savedFilter === pill.id
                               ? { background: 'var(--pill-active)', borderColor: 'var(--pill-active-border)' }
@@ -2626,74 +2736,134 @@ export default function StudySphereApp() {
                     </div>
                   )}
 
-                  {/* Offline Saved Section */}
-                  {(savedFilter === 'all' || savedFilter === 'offline') && (
-                    <div className="glass rounded-[24px] p-4 sm:p-5 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <h3 className="font-bold text-[18px] flex items-center gap-2">
-                          <Download className="w-5 h-5" style={{ color: 'var(--accent-2)' }} />
-                          {isHindi ? 'ऑफ़लाइन सेव्ड चैप्टर' : 'Offline Saved'}
-                        </h3>
-                        <span
-                          className="text-[14px] font-bold px-2.5 py-0.5 rounded-full tabular-nums"
-                          style={{ background: 'rgba(16,185,129,0.16)', color: 'var(--accent-2)' }}
-                        >
-                          {user.offlineSaved.length}
-                        </span>
-                      </div>
-                      {user.offlineSaved.length === 0 ? (
-                        <div className="text-[14.5px] py-3" style={{ color: 'var(--text-dim)' }}>
-                          {isHindi
-                            ? 'चैप्टर के अंदर Save दबाएँ ताकि बिना इंटरनेट पढ़ सकें।'
-                            : 'Tap Save inside any chapter to keep notes ready offline.'}
-                        </div>
-                      ) : (
-                        <div className="space-y-2.5">
-                          {user.offlineSaved
-                            .map((id) => data.chapters.find((c) => c.id === id))
-                            .filter((ch): ch is Chapter => Boolean(ch))
-                            .map((ch) => (
-                              <div
-                                key={ch.id}
-                                className="rounded-2xl px-4 py-3 flex items-center justify-between gap-3"
-                                style={{
-                                  background: 'var(--glass-soft)',
-                                  border: '1px solid var(--glass-border)',
-                                }}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => openChapterMenu(ch.id)}
-                                  className="min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer"
-                                >
-                                  <div className="font-bold text-[15.5px] truncate">
-                                    📄 {isHindi ? ch.hiTitle : ch.title}
-                                  </div>
-                                  <div className="text-[14.5px]" style={{ color: 'var(--accent-2)' }}>
-                                    {isHindi ? 'ऑफ़लाइन उपलब्ध' : 'Saved offline'} · {ch.num}
-                                  </div>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setUser((u) => ({
-                                      ...u,
-                                      offlineSaved: u.offlineSaved.filter((x) => x !== ch.id),
-                                    }));
-                                    toast(isHindi ? 'ऑफ़लाइन कॉपी हटाई गई' : 'Removed offline copy');
+                  {/* Private In-App Downloads: Notes, Formulas & Audio */}
+                  {(
+                    [
+                      {
+                        filter: 'notes',
+                        kind: 'note',
+                        tab: 'notes',
+                        title: isHindi ? 'ऑफ़लाइन नोट्स' : 'Downloaded Notes',
+                        empty: isHindi
+                          ? 'किसी भी चैप्टर के Notes में "Save Offline" दबाएँ।'
+                          : 'Tap "Save Offline" inside any chapter Notes tab.',
+                        Icon: FileText,
+                        color: 'var(--accent-1)',
+                        bg: 'var(--pill-active)',
+                      },
+                      {
+                        filter: 'formulas',
+                        kind: 'formula',
+                        tab: 'formula',
+                        title: isHindi ? 'ऑफ़लाइन फ़ॉर्मूला शीट' : 'Downloaded Formulas',
+                        empty: isHindi
+                          ? 'किसी भी चैप्टर के Formula में "Download In-App" दबाएँ।'
+                          : 'Tap "Download In-App" inside any chapter Formula tab.',
+                        Icon: Sparkles,
+                        color: 'var(--accent-3)',
+                        bg: 'rgba(245,158,11,0.16)',
+                      },
+                      {
+                        filter: 'audio',
+                        kind: 'audio',
+                        tab: 'audio',
+                        title: isHindi ? 'ऑफ़लाइन ऑडियो' : 'Downloaded Audio',
+                        empty: isHindi
+                          ? 'ऑडियो रिवीज़न में "Save Offline" दबाएँ (वीडियो सिर्फ YouTube पर स्ट्रीम होगा)।'
+                          : 'Tap "Save Offline" on Audio Revision (videos stream via YouTube only).',
+                        Icon: Headphones,
+                        color: 'var(--accent-2)',
+                        bg: 'rgba(16,185,129,0.16)',
+                      },
+                    ] as const
+                  )
+                    .filter((sec) => savedFilter === 'all' || savedFilter === sec.filter)
+                    .map((sec) => {
+                      const items = offlineItems.filter((it) => it.kind === sec.kind);
+                      return (
+                        <div key={sec.kind} className="glass rounded-[24px] p-4 sm:p-5 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <h3 className="font-bold text-[18px] flex items-center gap-2">
+                              <sec.Icon className="w-5 h-5" style={{ color: sec.color }} />
+                              {sec.title}
+                            </h3>
+                            <span
+                              className="text-[13.5px] font-bold px-2.5 py-0.5 rounded-full tabular-nums"
+                              style={{ background: sec.bg, color: sec.color }}
+                            >
+                              {items.length}
+                            </span>
+                          </div>
+                          {items.length === 0 ? (
+                            <div className="text-[14.5px] py-2" style={{ color: 'var(--text-dim)' }}>
+                              {sec.empty}
+                            </div>
+                          ) : (
+                            <div className="space-y-2.5">
+                              {items.map((rec) => (
+                                <div
+                                  key={rec.id}
+                                  className="rounded-2xl px-4 py-3 flex items-center justify-between gap-3"
+                                  style={{
+                                    background: 'var(--glass-soft)',
+                                    border: '1px solid var(--glass-border)',
                                   }}
-                                  className="glass-btn rounded-full w-10 h-10 flex items-center justify-center shrink-0"
-                                  style={{ color: 'var(--accent-danger)' }}
-                                  aria-label="Delete offline copy"
                                 >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
-                            ))}
+                                  <button
+                                    type="button"
+                                    onClick={() => openChapter(rec.chapterId, sec.tab)}
+                                    className="min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer"
+                                  >
+                                    <div className="font-bold text-[15.5px] truncate">
+                                      {isHindi ? rec.hiTitle || rec.title : rec.title}
+                                    </div>
+                                    <div
+                                      className="text-[13px] flex flex-wrap items-center gap-1.5"
+                                      style={{ color: 'var(--text-dim)' }}
+                                    >
+                                      <span style={{ color: sec.color, fontWeight: 700 }}>
+                                        {rec.hasBinary
+                                          ? isHindi
+                                            ? 'इन-ऐप PDF/ऑडियो'
+                                            : 'In-app offline'
+                                          : isHindi
+                                            ? 'स्नैपशॉट'
+                                            : 'Offline snapshot'}
+                                      </span>
+                                      <span>· {formatStorageBytes(rec.sizeBytes)}</span>
+                                      <span>· {rec.metaLabel}</span>
+                                    </div>
+                                  </button>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => openChapter(rec.chapterId, sec.tab)}
+                                      className="glass-btn rounded-full px-3 min-h-[38px] text-[13px] font-bold"
+                                      style={{ color: sec.color }}
+                                    >
+                                      {isHindi ? 'खोलें' : 'Open'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        await deleteOfflineAsset(rec.chapterId, rec.kind);
+                                        await refreshOfflineItems();
+                                        toast(isHindi ? 'डिलीट हो गया' : 'Deleted offline copy');
+                                      }}
+                                      className="glass-btn rounded-full w-9 h-9 flex items-center justify-center shrink-0"
+                                      style={{ color: 'var(--accent-danger)' }}
+                                      aria-label="Delete offline item"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  )}
+                      );
+                    })}
 
                   {/* Mistakes Book Revision Section */}
                   {(savedFilter === 'all' || savedFilter === 'mistakes') && (
@@ -3242,6 +3412,7 @@ export default function StudySphereApp() {
             onSelectChapter={(id) => openChapter(id, chapterInitialTab)}
             subject={activeSubject || undefined}
             lang={user.lang}
+            studentName={user.nickname}
             initialTab={chapterInitialTab}
             mcqs={data.mcqs.filter((m) => m.published !== false && m.chapterId === activeChapter.id)}
             isBookmarked={user.bookmarks.includes(activeChapter.id)}
@@ -3249,6 +3420,7 @@ export default function StudySphereApp() {
             videoDone={user.completedVideos.includes(activeChapter.id)}
             audioDone={user.completedAudios.includes(activeChapter.id)}
             onBack={() => setActiveChapterId(null)}
+            onOfflineChanged={() => void refreshOfflineItems()}
             onBestMcqScore={(score, total) => {
               setUser((u) => {
                 const prevBest = u.chapterQuizBest?.[activeChapter.id];
@@ -3278,7 +3450,6 @@ export default function StudySphereApp() {
                   ? u.offlineSaved
                   : [...u.offlineSaved, activeChapter.id],
               }));
-              toast('Saved offline + Downloads folder!');
             }}
             onMarkNote={async () => {
               if (user.completedNotes.includes(activeChapter.id)) return toast('Already completed ✓');
